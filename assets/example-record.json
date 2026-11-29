@@ -1,0 +1,64 @@
+{
+  "format": "gate-record/1",
+  "alg": "Ed25519",
+  "publicKey": {
+    "key_ops": [
+      "verify"
+    ],
+    "ext": true,
+    "alg": "Ed25519",
+    "crv": "Ed25519",
+    "x": "aVQOrRbCHvzqHKJbFeUImvguRYXzXjxW7rOvEvLncrA",
+    "kty": "OKP"
+  },
+  "entries": [
+    {
+      "seq": 1,
+      "at": "2026-11-29T16:01:22Z",
+      "agent": "debug-agent",
+      "action": "reveal-secret",
+      "resource": "STRIPE_SECRET_KEY",
+      "decision": "deny",
+      "rule": "secrets-stay-named",
+      "prev": "0000000000000000000000000000000000000000000000000000000000000000",
+      "hash": "153ca55b477678908b2acdd14c88fd5196d932d4dc44d13194587070af9c8955",
+      "sig": "14cc1182a27e2a566c3af1d27814b1936ee3ae2a10a18e149f76157f3cb627f8a04bd90b06268869ccecc74b7dea858446a46a55e65ed08a8939db856a739105"
+    },
+    {
+      "seq": 2,
+      "at": "2026-11-29T16:01:22Z",
+      "agent": "reporting-agent",
+      "action": "read",
+      "resource": "orders",
+      "decision": "allow",
+      "rule": "reads-run",
+      "prev": "153ca55b477678908b2acdd14c88fd5196d932d4dc44d13194587070af9c8955",
+      "hash": "33ff5216bf1f268f7ec62f8f7ca611050de2ff40e71fb024a6753d8ec9d3c5ab",
+      "sig": "6f64e565ce891b6240de3f6ada5af24cbf9bc98f0087cbabd2485e7cd064149c171a515b2478aa1ed126e69b6350bf7d1ca08e45ef664789ed4ccc0bde955207"
+    },
+    {
+      "seq": 3,
+      "at": "2026-11-29T16:01:22Z",
+      "agent": "support-agent",
+      "action": "refund",
+      "resource": "order/1182",
+      "decision": "hold",
+      "rule": "money-waits-for-a-person",
+      "prev": "33ff5216bf1f268f7ec62f8f7ca611050de2ff40e71fb024a6753d8ec9d3c5ab",
+      "hash": "a8af821eecfc6501a82380a9e33acf88f82f7e2c78ab72b287651438ebb0bd74",
+      "sig": "de96033ab3d39340bd084efcdbb0731b745b3edd7817198bceb9b019cb3ee7255493d9585ce0deddc06a1461996df03daa07ed065a71974c6a27db5ea8ccdc0d"
+    },
+    {
+      "seq": 4,
+      "at": "2026-11-29T16:01:22Z",
+      "agent": "reviewer",
+      "action": "approve",
+      "resource": "entry/3",
+      "decision": "approved",
+      "rule": "a-person-signed",
+      "prev": "a8af821eecfc6501a82380a9e33acf88f82f7e2c78ab72b287651438ebb0bd74",
+      "hash": "f3aceb9c80eb3961621dc16f332be0f710c4049fe9c801c4922d1c40759b8b5e",
+      "sig": "c131b2884850d6771fddedecbb3211b3a98513ee798bd449b8284a2ab5ff8c8edad1b57309ef356168f6eae5b71cdec325ba8ec4d4dc0fa2fc669007e0de6305"
+    }
+  ]
+}

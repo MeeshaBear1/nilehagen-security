@@ -1,0 +1,40 @@
+/* Tokens. PALETTE: triadic · 60 --ground --ground-2 · 30 --ink --surface --rule · 10 --accent.
+   One dominant blue hue carries the grounds; red (--accent) is spent on calls to action and the refusal;
+   green (--allow) marks an allowed answer. A held answer is shown by outline and word, never by a fourth hue. */
+:root {
+  --ground: #070b14;
+  --ground-2: #eef2f8;
+  --surface: #101829;
+  --surface-2: #172138;
+  --rule: #2a3956;
+  --ink: #e9eef7;
+  --ink-dim: #a3b2cc;
+  --ink-on-light: #0c1426;
+  --ink-dim-on-light: #3f4e6b;
+  --rule-on-light: #b9c4d8;
+  --accent: #ff5b3a;
+  --on-accent: #070b14;
+  --allow: #52d49a;
+
+  --font-display: "Archivo", "Helvetica Neue", Arial, system-ui, sans-serif;
+  --font-text: "Archivo", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-hash: "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+
+  --step--1: clamp(0.8125rem, 0.79rem + 0.1vw, 0.875rem);
+  --step-0: clamp(1rem, 0.96rem + 0.2vw, 1.125rem);
+  --step-1: clamp(1.25rem, 1.1rem + 0.7vw, 1.6rem);
+  --step-2: clamp(1.7rem, 1.3rem + 1.8vw, 2.6rem);
+  --step-3: clamp(2.3rem, 1.6rem + 3vw, 4.2rem);
+
+  --gutter: clamp(16px, 4vw, 56px);
+  --space-1: 0.5rem;
+  --space-2: 1rem;
+  --space-3: 1.5rem;
+  --space-4: 2.5rem;
+  --space-5: 4.5rem;
+  --space-6: 8rem;
+
+  --radius: 6px;
+  --ease-out: cubic-bezier(0.25, 1, 0.5, 1);
+  --vt: 320ms;
+}

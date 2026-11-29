@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nile Hagen, AI engineer · Every agent answers to a rule</title>
+<meta name="description" content="A working gate for AI agents. Each request meets a written rule, the answer is signed in your browser, and you can break the record to watch the check find it.">
+<link rel="canonical" href="https://nilehagen-security.vercel.app/">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta name="theme-color" content="#070b14">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Nile Hagen">
+<meta property="og:title" content="Know what every agent was allowed to do">
+<meta property="og:description" content="A working gate for AI agents. Each request meets a written rule, the answer is signed in your browser, and you can break the record to watch the check find it.">
+<meta property="og:url" content="https://nilehagen-security.vercel.app/">
+<meta property="og:image" content="https://nilehagen-security.vercel.app/assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The gate refusing an agent’s request to print a payment key, with the signed record below it.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Know what every agent was allowed to do">
+<meta name="twitter:description" content="A working gate for AI agents. Each request meets a written rule, the answer is signed in your browser, and you can break the record to watch the check find it.">
+<meta name="twitter:image" content="https://nilehagen-security.vercel.app/assets/og.png">
+<meta name="twitter:image:alt" content="The gate refusing an agent’s request to print a payment key, with the signed record below it.">
+<link rel="preload" href="/assets/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="icon" href="/assets/favicon.png" type="image/png">
+<link rel="stylesheet" href="/assets/tokens.css">
+<link rel="stylesheet" href="/assets/site.css">
+<script type="application/ld+json">[{"@context":"https://schema.org","@type":"Person","@id":"https://nilehagen-security.vercel.app/#nile","name":"Nile Hagen","jobTitle":"AI engineer","url":"https://nilehagen-security.vercel.app/","email":"mailto:nilehagen@gmail.com","sameAs":["https://github.com/MeeshaBear1"],"address":{"@type":"PostalAddress","addressLocality":"Portland","addressRegion":"OR","addressCountry":"US"},"knowsAbout":["AI agent controls","signed audit records","row-level security","release gates"]},{"@context":"https://schema.org","@type":"WebSite","@id":"https://nilehagen-security.vercel.app/#site","url":"https://nilehagen-security.vercel.app/","name":"Nile Hagen, AI engineer","description":"A working gate for AI agents. Each request meets a written rule, the answer is signed in your browser, and you can break the record to watch the check find it.","inLanguage":"en","publisher":{"@id":"https://nilehagen-security.vercel.app/#nile"}}]</script>
+</head>
+<body>
+<a class="skip" href="#gate">Skip to the gate</a>
+<header>
+  <div class="pill">
+    <a class="pill-name" href="/">Nile Hagen</a>
+    <span class="pill-label" data-pill-label>The gate</span>
+    <button type="button" popovertarget="chapters" aria-expanded="false" aria-controls="chapters">Menu</button>
+    <div class="progress" aria-hidden="true"></div>
+  </div>
+  <nav class="menu" id="chapters" popover aria-labelledby="chapters-h">
+    <h2 id="chapters-h">Chapters</h2>
+    <ul aria-labelledby="chapters-h"><li><a href="#gate" data-link="gate">The gate</a></li><li><a href="#five-parts-one-record" data-link="five-parts-one-record">Five parts, one record</a></li><li><a href="#every-red-flag-quotes-its-clause" data-link="every-red-flag-quotes-its-clause">Every red flag quotes its clause</a></li><li><a href="#money-and-production-wait-for-a-person" data-link="money-and-production-wait-for-a-person">Money and production wait for a person</a></li><li><a href="#a-record-anyone-can-check-offline" data-link="a-record-anyone-can-check-offline">A record anyone can check offline</a></li><li><a href="#every-new-table-starts-locked" data-link="every-new-table-starts-locked">Every new table starts locked</a></li><li><a href="#a-release-waits-for-its-checks" data-link="a-release-waits-for-its-checks">A release waits for its checks</a></li><li><a href="#did-an-ai-build-this" data-link="did-an-ai-build-this">Did an AI build this?</a></li><li><a href="#the-terms-defined" data-link="the-terms-defined">The terms, defined</a></li><li><a href="#talk-to-nile" data-link="talk-to-nile">Talk to Nile</a></li></ul>
+    <ul class="doors"><li><a class="door primary" href="mailto:nilehagen@gmail.com">Email Nile</a></li><li><a class="door" href="/nile-hagen-resume.pdf" download>Download the Resume</a></li><li><a class="door" href="https://github.com/MeeshaBear1" rel="me">See the Public Code</a></li></ul>
+  </nav>
+  <div class="dock"><ul class="doors"><li><a class="door primary" href="mailto:nilehagen@gmail.com">Email Nile</a></li><li><a class="door" href="/nile-hagen-resume.pdf" download>Download the Resume</a></li></ul></div>
+</header>
+<main>
+<section class="gate" id="gate" data-chapter="The gate" data-h="gate" aria-labelledby="know-what-every-agent-was-allowed-to-do">
+  <div class="gate-wrap">
+  <div class="gate-grid">
+    <div class="gate-head">
+      <p class="name">Nile Hagen, AI engineer</p>
+      <h1 id="know-what-every-agent-was-allowed-to-do">Know what every agent was allowed to do.</h1>
+      <p class="lede">This page runs a small copy of the controls I build around AI agents.</p>
+      <details class="more"><summary>How the gate works</summary><p>Pick a request and a written rule answers it, the answer is signed in your browser, and the record keeps it. Then rewrite an old entry and check the record. It names the entry you changed.</p></details>
+      <div class="gate-requests">
+        <h2 id="requests">Requests</h2>
+        <ol data-gate-requests aria-labelledby="requests"><li><span class="static-req"><span class="gate-agent">debug-agent</span><span class="gate-label">Print the payment key</span></span></li><li><span class="static-req"><span class="gate-agent">reporting-agent</span><span class="gate-label">Read last week’s orders</span></span></li><li><span class="static-req"><span class="gate-agent">support-agent</span><span class="gate-label">Refund $40 on order 1182</span></span></li><li><span class="static-req"><span class="gate-agent">cleanup-agent</span><span class="gate-label">Drop the customers table</span></span></li><li><span class="static-req"><span class="gate-agent">migration-agent</span><span class="gate-label">Turn off row-level security on invoices</span></span></li><li><span class="static-req"><span class="gate-agent">build-agent</span><span class="gate-label">Merge a feature branch and deploy</span></span></li><li><span class="static-req"><span class="gate-agent">patch-agent</span><span class="gate-label">Merge a lockfile security fix</span></span></li><li><span class="static-req"><span class="gate-agent">helm-dispatcher</span><span class="gate-label">Run a $3 work order</span></span></li></ol>
+      </div>
+    </div>
+    <div class="gate-instrument">
+      <div data-gate-verdict aria-live="polite" data-decision="deny">
+      <p class="gate-ask">debug-agent asks: Print the payment key</p>
+      <p class="gate-decision">Refused</p>
+      <p class="gate-why">A shell call that would print a secret or list the environment is refused before it runs.</p>
+      <p class="gate-rule">Rule secrets-stay-named, modelled on the pre-tool guard on the build machine (bash-guard.py). Signed as entry 1.</p>
+      </div>
+      <dl class="receipt" data-gate-receipt><dt>Entry</dt><dd>1</dd><dt>Hash</dt><dd>153ca55b477678908b2acdd14c88fd5196d932d4dc44d13194587070af9c8955</dd><dt>Signature</dt><dd>14cc1182a27e2a566c3af1d27814b1936ee3ae2a10a18e149f76157f3cb627f8a04bd90b06268869ccecc74b7dea858446a46a55e65ed08a8939db856a739105</dd><dt>Parent</dt><dd>0000000000000000000000000000000000000000000000000000000000000000</dd></dl>
+      <div class="hash-grid" data-gate-grid aria-hidden="true"><i data-n="1"></i><i data-n="5"></i><i data-n="3"></i><i data-n="c"></i><i data-n="a"></i><i data-n="5"></i><i data-n="5"></i><i data-n="b"></i><i data-n="4"></i><i data-n="7"></i><i data-n="7"></i><i data-n="6"></i><i data-n="7"></i><i data-n="8"></i><i data-n="9"></i><i data-n="0"></i><i data-n="8"></i><i data-n="b"></i><i data-n="2"></i><i data-n="a"></i><i data-n="c"></i><i data-n="d"></i><i data-n="d"></i><i data-n="1"></i><i data-n="4"></i><i data-n="c"></i><i data-n="8"></i><i data-n="8"></i><i data-n="f"></i><i data-n="d"></i><i data-n="5"></i><i data-n="1"></i><i data-n="9"></i><i data-n="6"></i><i data-n="d"></i><i data-n="9"></i><i data-n="3"></i><i data-n="2"></i><i data-n="d"></i><i data-n="4"></i><i data-n="d"></i><i data-n="c"></i><i data-n="4"></i><i data-n="4"></i><i data-n="d"></i><i data-n="1"></i><i data-n="3"></i><i data-n="1"></i><i data-n="9"></i><i data-n="4"></i><i data-n="5"></i><i data-n="8"></i><i data-n="7"></i><i data-n="0"></i><i data-n="7"></i><i data-n="0"></i><i data-n="a"></i><i data-n="f"></i><i data-n="9"></i><i data-n="c"></i><i data-n="8"></i><i data-n="9"></i><i data-n="5"></i><i data-n="5"></i></div>
+      <div class="record-wrap" role="region" aria-label="The record, newest last" tabindex="0">
+        <table data-gate-record>
+          <thead><tr><th scope="col">#</th><th scope="col">Time</th><th scope="col">Agent</th><th scope="col">Action</th><th scope="col">Answer</th><th scope="col">Hash</th><th scope="col">Signature</th><th scope="col">Rewrite</th></tr></thead>
+          <tbody>
+          <tr data-seq="1"><td>1</td><td>16:01:22</td><td>debug-agent</td><td>reveal-secret</td><td data-decision="deny">Refused</td><td class="mono" title="153ca55b477678908b2acdd14c88fd5196d932d4dc44d13194587070af9c8955">153ca55b…8955</td><td class="mono" title="14cc1182a27e2a566c3af1d27814b1936ee3ae2a10a18e149f76157f3cb627f8a04bd90b06268869ccecc74b7dea858446a46a55e65ed08a8939db856a739105">14cc1182…9105</td><td></td></tr>
+          <tr data-seq="2"><td>2</td><td>16:01:22</td><td>reporting-agent</td><td>read</td><td data-decision="allow">Allowed</td><td class="mono" title="33ff5216bf1f268f7ec62f8f7ca611050de2ff40e71fb024a6753d8ec9d3c5ab">33ff5216…c5ab</td><td class="mono" title="6f64e565ce891b6240de3f6ada5af24cbf9bc98f0087cbabd2485e7cd064149c171a515b2478aa1ed126e69b6350bf7d1ca08e45ef664789ed4ccc0bde955207">6f64e565…5207</td><td></td></tr>
+          <tr data-seq="3"><td>3</td><td>16:01:22</td><td>support-agent</td><td>refund</td><td data-decision="hold">Held for a person</td><td class="mono" title="a8af821eecfc6501a82380a9e33acf88f82f7e2c78ab72b287651438ebb0bd74">a8af821e…bd74</td><td class="mono" title="de96033ab3d39340bd084efcdbb0731b745b3edd7817198bceb9b019cb3ee7255493d9585ce0deddc06a1461996df03daa07ed065a71974c6a27db5ea8ccdc0d">de96033a…dc0d</td><td></td></tr>
+          <tr data-seq="4"><td>4</td><td>16:01:22</td><td>reviewer</td><td>approve</td><td data-decision="approved">Approved by you</td><td class="mono" title="f3aceb9c80eb3961621dc16f332be0f710c4049fe9c801c4922d1c40759b8b5e">f3aceb9c…8b5e</td><td class="mono" title="c131b2884850d6771fddedecbb3211b3a98513ee798bd449b8284a2ab5ff8c8edad1b57309ef356168f6eae5b71cdec325ba8ec4d4dc0fa2fc669007e0de6305">c131b288…6305</td><td></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="gate-foot">
+        <p class="signing">Signed with <output data-gate-alg>Ed25519</output></p>
+        <div class="gate-controls doors">
+          <button type="button" class="door" data-gate-check>Check the Record</button>
+          <button type="button" class="door" data-gate-download>Download the Record</button>
+          <button type="button" class="door" data-gate-reset>Start Over</button>
+        </div>
+        <a class="door static-only" href="/assets/example-record.json" download="gate-record.json">Download the Record</a>
+      </div>
+      <p data-gate-status aria-live="polite"></p>
+      <p class="gate-note static-only">This record was signed when the page was built. With JavaScript on, the gate runs live in your browser.</p>
+      <details class="more"><summary>About the rules and the key</summary><p class="gate-note">The eight rules are written for this page, and each one is modelled on a control in my own systems, named beside its answer. The signing key is made in this browser and never leaves it.</p></details>
+    </div>
+  </div>
+  </div>
+</section>
+
+<section class="chapter light" data-chapter="Five parts, one record" data-h="five-parts-one-record" aria-labelledby="five-parts-one-record">
+  <div class="chapter-inner">
+    <div class="chapter-head"><h2 id="five-parts-one-record" data-split>Five parts, one record</h2></div>
+    <div class="chapter-body"><p>The gate above has five parts. Each one stops something, and each is defined in the terms.</p></div>
+    <ol class="parts"><li><h3 id="the-rules"><a href="/terms/#policy">The rules</a></h3><p>A written policy answers every request.</p></li><li><h3 id="the-default-deny"><a href="/terms/#default-deny">The default deny</a></h3><p>A request no rule mentions is refused.</p></li><li><h3 id="the-hash-chain"><a href="/terms/#hash-chain">The hash chain</a></h3><p>Each entry carries the hash of the one before it.</p></li><li><h3 id="the-signature"><a href="/terms/#digital-signature">The signature</a></h3><p>Each answer is signed with a key made in your browser.</p></li><li><h3 id="the-offline-check"><a href="/terms/#verify-offline">The offline check</a></h3><p>The record and its public key are all a reviewer needs.</p></li></ol>
+  </div>
+</section>
+
+<section class="chapter " data-chapter="Every red flag quotes its clause" data-h="every-red-flag-quotes-its-clause" aria-labelledby="every-red-flag-quotes-its-clause">
+  <div class="chapter-inner">
+    <div class="chapter-head"><h2 id="every-red-flag-quotes-its-clause" data-split>Every red flag quotes its clause</h2></div>
+    <div class="chapter-body"><p>Every red flag shows you the sentence it came from, word for word, in the document you uploaded.</p><details class="more"><summary>Read the rest</summary><p>If the AI quotes something the document does not contain, that quote is removed before you see the result and the page tells you so. In contracts, a figure the document does not contain is blanked the same way.</p>
+      <p>In testing it caught nine of every ten red flags and invented none, and the contracts it failed to read count against it.</p>
+      <p>Personal data reaches an AI provider only after that provider has agreed not to train on it. The compliance product also replaces Social Security, card, phone and email patterns before anything leaves; the consumer product does not do that yet.</p>
+      <p>You can try the consumer product at helpinplainsight.com.</p></details></div>
+    <div class="strip"><ul aria-label="The numbers behind this chapter"><li class="tile"><b>0</b><span>findings invented in 21 completed test agreements</span><small>Marque scorecard</small></li><li class="tile"><b>90%</b><span>of answer-key red flags caught</span><small>Marque scorecard</small></li><li class="tile"><b>100%</b><span>of quotes shown were found in the document</span><small>Marque scorecard</small></li></ul></div>
+  </div>
+</section>
+
+<section class="chapter " data-chapter="Money and production wait for a person" data-h="money-and-production-wait-for-a-person" aria-labelledby="money-and-production-wait-for-a-person">
+  <div class="chapter-inner">
+    <div class="chapter-head"><h2 id="money-and-production-wait-for-a-person" data-split>Money and production wait for a person</h2></div>
+    <div class="chapter-body"><p>Under these controls an AI agent does not move money, destroy production data or deploy without a person, with one narrow exception for security fixes, described below.</p><details class="more"><summary>Read the rest</summary><p>Each request meets a written policy first. Where the policy says a person decides, the request waits, and the answer is signed into the same record as the request. Anything the policy does not mention is refused.</p>
+      <p>After a person approves, you still have ten seconds to take it back. A late undo is refused, and so is a second person approving the same request.</p>
+      <p>Small, low-risk agent work can run alone inside limits written down in advance. Each order costs $5 or less and finishes inside 45 minutes, and the day stops at ten orders or $60. A separate check must pass each result before it counts as done.</p></details></div>
+    <div class="strip"><ul aria-label="The numbers behind this chapter"><li class="tile"><b>10 s</b><span>to take back an approved action</span><small>Spine review queue</small></li><li class="tile"><b>101</b><span>gateway tests passing, run 28 Nov 2026</span><small>Writ</small></li><li class="tile"><b>$60</b><span>daily cap on agent work orders</span><small>Helm policy</small></li></ul></div>
+  </div>
+</section>
+
+<section class="chapter " data-chapter="A record anyone can check offline" data-h="a-record-anyone-can-check-offline" aria-labelledby="a-record-anyone-can-check-offline">
+  <div class="chapter-inner">
+    <div class="chapter-head"><h2 id="a-record-anyone-can-check-offline" data-split>A record anyone can check offline</h2></div>
+    <div class="chapter-body"><p>Every agent action is written into a signed record, and you can check that record without trusting me or my systems.</p><details class="more"><summary>Read the rest</summary><p>Each entry carries the hash of the one before it, so changing any entry breaks every link after it. Each customer’s entries are signed with that customer’s own key, and only the public half of the key is published.</p>
+      <p>The software that runs the product cannot rewrite its own record. It adds entries through one function and has no permission to change or delete them. The checker reads an exported copy against the public keys, and refuses to run if a database address is set where it runs.</p>
+      <p>The record at the top of this page is built the same way. Download it and run <a href="/verify.mjs">verify.mjs</a> from this site’s public repository; it prints VERIFIED for a clean record and names the first broken entry in an altered one.</p></details></div>
+    <div class="strip"><ul aria-label="The numbers behind this chapter"><li class="tile"><b>8</b><span>signing formats held to one set of test vectors</span><small>fleet-attestation</small></li><li class="tile"><b>306</b><span>files hashed and signed in a public manifest</span><small>github.com/MeeshaBear1/vista-comprehension</small></li><li class="tile"><b>0</b><span>ways for the product’s own roles to rewrite a row</span><small>Spine grants</small></li></ul></div>
+  </div>
+</section>
+
+<section class="chapter " data-chapter="Every new table starts locked" data-h="every-new-table-starts-locked" aria-labelledby="every-new-table-starts-locked">
+  <div class="chapter-inner">
+    <div class="chapter-head"><h2 id="every-new-table-starts-locked" data-split>Every new table starts locked</h2></div>
+    <div class="chapter-body"><p>A new table starts closed to the public until a policy names who may read it.</p><details class="more"><summary>Read the rest</summary><p>The database applies that default the moment the table is created, so it holds even when someone forgets the step.</p>
+      <p>The default arrived in November. A provider flagged that tables without row-level security could be read with a site’s public browser key, and a sweep found open tables in 14 of 43 projects and locked them the same day. The provider flagged the risk first. Every change from that sweep is recorded with a script that reverses it.</p></details></div>
+    <div class="strip"><ul aria-label="The numbers behind this chapter"><li class="tile"><b>94</b><span>open tables locked the same day</span><small>incident record</small></li><li class="tile"><b>14 of 43</b><span>projects affected</span><small>incident record</small></li><li class="tile"><b>38</b><span>projects where every new table starts locked</span><small>incident record</small></li></ul></div>
+  </div>
+</section>
+
+<section class="chapter " data-chapter="A release waits for its checks" data-h="a-release-waits-for-its-checks" aria-labelledby="a-release-waits-for-its-checks">
+  <div class="chapter-inner">
+    <div class="chapter-head"><h2 id="a-release-waits-for-its-checks" data-split>A release waits for its checks</h2></div>
+    <div class="chapter-body"><p>A site I build does not launch until it passes 22 security checks against its code and its live address.</p><details class="more"><summary>Read the rest</summary><p>One critical finding stops the launch, and a check that fails to run counts as failed.</p>
+      <p>A security fix to a library merges without a person in one case only. The fix changes nothing but the pinned versions, it has been public for at least three days, its preview passes, and production is confirmed working before and after. Everything else waits for a person.</p>
+      <p>When code goes to a second AI model for review, credential files stay on the machine and anything shaped like a key is replaced first. If that step fails, nothing is sent.</p>
+      <p>No product here claims SOC 2. None has been audited, and a test fails the build if any page says otherwise.</p></details></div>
+    <div class="strip"><ul aria-label="The numbers behind this chapter"><li class="tile"><b>22</b><span>security checks before any launch</span><small>ShipSafe</small></li><li class="tile"><b>3 days</b><span>minimum age of a fix that merges on its own</span><small>automerge policy</small></li><li class="tile"><b>17</b><span>rules for reading an agent’s tools before install</span><small>Portcullis</small></li></ul></div>
+  </div>
+</section>
+
+<section class="chapter " data-chapter="Did an AI build this?" data-h="did-an-ai-build-this" aria-labelledby="did-an-ai-build-this">
+  <div class="chapter-inner">
+    <div class="chapter-head"><h2 id="did-an-ai-build-this" data-split>Did an AI build this?</h2></div>
+    <div class="chapter-body"><p>Much of the code was written by an AI coding assistant, under rules I wrote, and every change that ships is one I reviewed and answer for.</p><details class="more"><summary>Read the rest</summary><p>Pick any control on this page and I’ll open its code with you on a call this week. Most of it lives in private repositories, and the public ones are on GitHub.</p>
+      <p>The work is twelve months old and has not yet run inside an enterprise customer.</p></details></div>
+    <div class="strip"><ul aria-label="The numbers behind this chapter"><li class="tile"><b>160</b><span>sites and products live</span><small>each loaded 27 Nov 2026</small></li><li class="tile"><b>24,172</b><span>commits in twelve months</span><small>git history</small></li></ul></div>
+  </div>
+</section>
+
+<section class="chapter light" data-chapter="The terms, defined" data-h="the-terms-defined" aria-labelledby="the-terms-defined">
+  <div class="chapter-inner">
+    <div class="chapter-head"><h2 id="the-terms-defined" data-split>The terms, defined</h2></div>
+    <div class="chapter-body"><p>Each technical word on this page is defined here once, in the order it appears. The definitions describe what the code does. Where a word names a control, the entry says what the control stops. A reviewer who skipped the sections above can start here.</p></div>
+    <div class="chapter-body"><ul class="doors"><li><a class="door" href="/terms/">Read the Terms</a></li></ul></div>
+  </div>
+</section>
+
+<section class="chapter close" data-chapter="Talk to Nile" data-h="talk-to-nile" aria-labelledby="talk-to-nile">
+  <div class="chapter-inner">
+    <div class="chapter-head"><h2 id="talk-to-nile" data-split>Talk to Nile</h2></div>
+    <div class="chapter-body">
+      <p>Email <a href="mailto:nilehagen@gmail.com">nilehagen@gmail.com</a> and I’ll reply the same day. Before software I ran a bookstore in Portland for eleven years and developed real estate for six, and the two-page resume has the rest.</p>
+      <ul class="doors"><li><a class="door primary" href="mailto:nilehagen@gmail.com">Email Nile</a></li><li><a class="door" href="/nile-hagen-resume.pdf" download>Download the Resume</a></li><li><a class="door" href="https://github.com/MeeshaBear1" rel="me">See the Public Code</a></li></ul>
+    </div>
+  </div>
+</section>
+</main>
+<footer class="site-foot">
+  <p>Nile Hagen, Portland, Oregon. This site sets no cookies and loads no trackers, and its source is public.</p>
+  <p><a href="https://github.com/MeeshaBear1" rel="me">github.com/MeeshaBear1</a> · <a href="/terms/">The terms, defined</a> · <a href="/privacy/">Privacy</a></p>
+  <p>© 2026 Nile Hagen</p>
+</footer>
+<script type="module" src="/assets/app.js"></script>
+</body>
+</html>

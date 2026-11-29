@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The terms, defined · Nile Hagen</title>
+<meta name="description" content="Each technical word on this page is defined here once, in the order it appears. The definitions describe what the code does.">
+<link rel="canonical" href="https://nilehagen-security.vercel.app/terms/">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta name="theme-color" content="#070b14">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Nile Hagen">
+<meta property="og:title" content="The terms, defined · Nile Hagen">
+<meta property="og:description" content="Each technical word on this page is defined here once, in the order it appears. The definitions describe what the code does.">
+<meta property="og:url" content="https://nilehagen-security.vercel.app/terms/">
+<meta property="og:image" content="https://nilehagen-security.vercel.app/assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The gate refusing an agent’s request to print a payment key, with the signed record below it.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="The terms, defined · Nile Hagen">
+<meta name="twitter:description" content="Each technical word on this page is defined here once, in the order it appears. The definitions describe what the code does.">
+<meta name="twitter:image" content="https://nilehagen-security.vercel.app/assets/og.png">
+<meta name="twitter:image:alt" content="The gate refusing an agent’s request to print a payment key, with the signed record below it.">
+<link rel="preload" href="/assets/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="icon" href="/assets/favicon.png" type="image/png">
+<link rel="stylesheet" href="/assets/tokens.css">
+<link rel="stylesheet" href="/assets/site.css">
+<script type="application/ld+json">[{"@context":"https://schema.org","@type":"DefinedTermSet","name":"The terms, defined","hasDefinedTerm":[{"@type":"DefinedTerm","name":"Agent","description":"An AI model given tools it can use without a person typing each command, such as reading a table or merging code. The risk an agent carries is the reach of its tools, so every control on this page sits on the tools.","url":"https://nilehagen-security.vercel.app/terms/#agent"},{"@type":"DefinedTerm","name":"Policy","description":"The written rules that answer an agent’s request. The rules are data the code reads, so the rules a reviewer reads are the rules the code obeys.","url":"https://nilehagen-security.vercel.app/terms/#policy"},{"@type":"DefinedTerm","name":"Allow, refuse, hold","description":"The three answers a policy gives. Allowed work runs and is recorded. Refused work stops, and the record names the rule that stopped it. Held work waits for a named person, whose answer is signed as an entry of its own.","url":"https://nilehagen-security.vercel.app/terms/#allow-refuse-hold"},{"@type":"DefinedTerm","name":"Default deny","description":"The answer when no rule matches. A request the rules never anticipated is refused, so a gap in the policy can only stop work.","url":"https://nilehagen-security.vercel.app/terms/#default-deny"},{"@type":"DefinedTerm","name":"Hash","description":"A fixed-length fingerprint of a piece of data; this page uses SHA-256. Changing one character changes the fingerprint completely, so a stored hash shows whether the data was altered.","url":"https://nilehagen-security.vercel.app/terms/#hash"},{"@type":"DefinedTerm","name":"Digital signature","description":"A mark only the holder of a private key can make, which anyone with the matching public key can check. This page signs with Ed25519, and with ECDSA P-256 in browsers that lack it.","url":"https://nilehagen-security.vercel.app/terms/#digital-signature"},{"@type":"DefinedTerm","name":"Grounding guard","description":"A check that runs after the AI writes and before anyone reads the result. A quote, date or figure the source document does not contain is removed or blanked.","url":"https://nilehagen-security.vercel.app/terms/#grounding-guard"},{"@type":"DefinedTerm","name":"Redaction","description":"Replacing personal data, such as a Social Security or card number, with a marker before text leaves for an AI provider. The provider never receives what was replaced.","url":"https://nilehagen-security.vercel.app/terms/#redaction"},{"@type":"DefinedTerm","name":"Human review","description":"A person approving an AI action before it takes effect. The approval carries the person’s name and a time, and it sits in the same record as the request it answers.","url":"https://nilehagen-security.vercel.app/terms/#human-review"},{"@type":"DefinedTerm","name":"Tool call","description":"One request from an agent to use one of its tools, such as a database query or a payment. A permission gateway sees each call before the tool does.","url":"https://nilehagen-security.vercel.app/terms/#tool-call"},{"@type":"DefinedTerm","name":"Work order","description":"A unit of agent work with a stated cost and time limit. The limits decide whether the order runs alone or waits for a person.","url":"https://nilehagen-security.vercel.app/terms/#work-order"},{"@type":"DefinedTerm","name":"Hash chain","description":"A record in which each entry carries the hash of the entry before it. An edited entry no longer matches its own hash, and the check names that entry.","url":"https://nilehagen-security.vercel.app/terms/#hash-chain"},{"@type":"DefinedTerm","name":"Verify offline","description":"Checking a record with nothing but the record and its public key. No account, no network and no trust in the person who produced it are needed.","url":"https://nilehagen-security.vercel.app/terms/#verify-offline"},{"@type":"DefinedTerm","name":"Conformance vectors","description":"Fixed inputs published with the exact outputs a correct implementation must produce. Every copy of the signing code has to reproduce them byte for byte.","url":"https://nilehagen-security.vercel.app/terms/#conformance-vectors"},{"@type":"DefinedTerm","name":"Row-level security","description":"A database rule that decides, row by row, which records a signed-in user may read or change. Without it, the browser key every web page carries can read the whole table.","url":"https://nilehagen-security.vercel.app/terms/#row-level-security"},{"@type":"DefinedTerm","name":"Browser key","description":"The database key a website’s own code carries, readable by anyone who opens the page; Supabase calls it the anon or publishable key. It is safe only while row-level security limits what it reaches.","url":"https://nilehagen-security.vercel.app/terms/#browser-key"},{"@type":"DefinedTerm","name":"Fail closed","description":"A check that cannot run counts as failed. A scanner that times out stops the release until a person looks.","url":"https://nilehagen-security.vercel.app/terms/#fail-closed"},{"@type":"DefinedTerm","name":"Dependency update","description":"A new version of a library the code relies on, recorded in the lockfile that pins every version. Security fixes arrive this way, announced in a public advisory.","url":"https://nilehagen-security.vercel.app/terms/#dependency-update"},{"@type":"DefinedTerm","name":"Preview","description":"A private copy of a site built from a proposed change and tested on real hosting before customers see it.","url":"https://nilehagen-security.vercel.app/terms/#preview"}]}]</script>
+</head>
+<body>
+<a class="skip" href="#gate">Skip to the gate</a>
+<header>
+  <div class="pill">
+    <a class="pill-name" href="/">Nile Hagen</a>
+    <span class="pill-label" data-pill-label>The terms, defined</span>
+    <button type="button" popovertarget="chapters" aria-expanded="false" aria-controls="chapters">Menu</button>
+    <div class="progress" aria-hidden="true"></div>
+  </div>
+  <nav class="menu" id="chapters" popover aria-labelledby="chapters-h">
+    <h2 id="chapters-h">Chapters</h2>
+    <ul aria-labelledby="chapters-h"><li><a href="/#gate" data-link="">The gate</a></li><li><a href="#the-terms-defined" data-link="the-terms-defined">The terms, defined</a></li><li><a href="/#talk-to-nile" data-link="">Talk to Nile</a></li></ul>
+    <ul class="doors"><li><a class="door primary" href="mailto:nilehagen@gmail.com">Email Nile</a></li><li><a class="door" href="/nile-hagen-resume.pdf" download>Download the Resume</a></li><li><a class="door" href="https://github.com/MeeshaBear1" rel="me">See the Public Code</a></li></ul>
+  </nav>
+  <div class="dock"><ul class="doors"><li><a class="door primary" href="mailto:nilehagen@gmail.com">Email Nile</a></li><li><a class="door" href="/nile-hagen-resume.pdf" download>Download the Resume</a></li></ul></div>
+</header>
+<main class="terms-page" id="gate" data-chapter="The terms, defined" data-h="the-terms-defined" aria-labelledby="the-terms-defined">
+  <h1 id="the-terms-defined" data-split>The terms, defined</h1>
+  <p class="lede">Each technical word on this page is defined here once, in the order it appears. The definitions describe what the code does. Where a word names a control, the entry says what the control stops. A reviewer who skipped the sections above can start here.</p>
+  <p class="updated">Last updated 29 November 2026.</p>
+  <article><h3 id="agent">Agent</h3><p>An AI model given tools it can use without a person typing each command, such as reading a table or merging code. The risk an agent carries is the reach of its tools, so every control on this page sits on the tools.</p></article>
+  <article><h3 id="policy">Policy</h3><p>The written rules that answer an agent’s request. The rules are data the code reads, so the rules a reviewer reads are the rules the code obeys.</p></article>
+  <article><h3 id="allow-refuse-hold">Allow, refuse, hold</h3><p>The three answers a policy gives. Allowed work runs and is recorded. Refused work stops, and the record names the rule that stopped it. Held work waits for a named person, whose answer is signed as an entry of its own.</p></article>
+  <article><h3 id="default-deny">Default deny</h3><p>The answer when no rule matches. A request the rules never anticipated is refused, so a gap in the policy can only stop work.</p></article>
+  <article><h3 id="hash">Hash</h3><p>A fixed-length fingerprint of a piece of data; this page uses SHA-256. Changing one character changes the fingerprint completely, so a stored hash shows whether the data was altered.</p></article>
+  <article><h3 id="digital-signature">Digital signature</h3><p>A mark only the holder of a private key can make, which anyone with the matching public key can check. This page signs with Ed25519, and with ECDSA P-256 in browsers that lack it.</p></article>
+  <article><h3 id="grounding-guard">Grounding guard</h3><p>A check that runs after the AI writes and before anyone reads the result. A quote, date or figure the source document does not contain is removed or blanked.</p></article>
+  <article><h3 id="redaction">Redaction</h3><p>Replacing personal data, such as a Social Security or card number, with a marker before text leaves for an AI provider. The provider never receives what was replaced.</p></article>
+  <article><h3 id="human-review">Human review</h3><p>A person approving an AI action before it takes effect. The approval carries the person’s name and a time, and it sits in the same record as the request it answers.</p></article>
+  <article><h3 id="tool-call">Tool call</h3><p>One request from an agent to use one of its tools, such as a database query or a payment. A permission gateway sees each call before the tool does.</p></article>
+  <article><h3 id="work-order">Work order</h3><p>A unit of agent work with a stated cost and time limit. The limits decide whether the order runs alone or waits for a person.</p></article>
+  <article><h3 id="hash-chain">Hash chain</h3><p>A record in which each entry carries the hash of the entry before it. An edited entry no longer matches its own hash, and the check names that entry.</p></article>
+  <article><h3 id="verify-offline">Verify offline</h3><p>Checking a record with nothing but the record and its public key. No account, no network and no trust in the person who produced it are needed.</p></article>
+  <article><h3 id="conformance-vectors">Conformance vectors</h3><p>Fixed inputs published with the exact outputs a correct implementation must produce. Every copy of the signing code has to reproduce them byte for byte.</p></article>
+  <article><h3 id="row-level-security">Row-level security</h3><p>A database rule that decides, row by row, which records a signed-in user may read or change. Without it, the browser key every web page carries can read the whole table.</p></article>
+  <article><h3 id="browser-key">Browser key</h3><p>The database key a website’s own code carries, readable by anyone who opens the page; Supabase calls it the anon or publishable key. It is safe only while row-level security limits what it reaches.</p></article>
+  <article><h3 id="fail-closed">Fail closed</h3><p>A check that cannot run counts as failed. A scanner that times out stops the release until a person looks.</p></article>
+  <article><h3 id="dependency-update">Dependency update</h3><p>A new version of a library the code relies on, recorded in the lockfile that pins every version. Security fixes arrive this way, announced in a public advisory.</p></article>
+  <article><h3 id="preview">Preview</h3><p>A private copy of a site built from a proposed change and tested on real hosting before customers see it.</p></article>
+  <ul class="doors"><li><a class="door primary" href="/">Back to the Gate</a></li><li><a class="door" href="mailto:nilehagen@gmail.com">Email Nile</a></li></ul>
+</main>
+<footer class="site-foot">
+  <p>Nile Hagen, Portland, Oregon. This site sets no cookies and loads no trackers, and its source is public.</p>
+  <p><a href="https://github.com/MeeshaBear1" rel="me">github.com/MeeshaBear1</a> · <a href="/terms/">The terms, defined</a> · <a href="/privacy/">Privacy</a></p>
+  <p>© 2026 Nile Hagen</p>
+</footer>
+<script type="module" src="/assets/app.js"></script>
+</body>
+</html>

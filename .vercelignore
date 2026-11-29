@@ -1,0 +1,10 @@
+build
+dist
+ship-gate-evidence
+.git
+.claude
+.vercel
+node_modules
+scripts
+VOICE.md
+.mechanism-allow

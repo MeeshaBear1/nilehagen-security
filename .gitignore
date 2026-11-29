@@ -1,0 +1,8 @@
+build/
+dist/
+ship-gate-evidence/
+.claude/
+.vercel/
+node_modules/
+VOICE.md
+.mechanism-allow
