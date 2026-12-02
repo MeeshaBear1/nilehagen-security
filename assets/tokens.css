@@ -1,6 +1,8 @@
 /* Tokens. PALETTE: triadic · 60 --ground --ground-2 · 30 --ink --surface --rule · 10 --accent.
    One dominant blue hue carries the grounds; red (--accent) is spent on calls to action and the refusal;
-   green (--allow) marks an allowed answer. A held answer is shown by outline and word, never by a fourth hue. */
+   green (--allow) marks an allowed answer; a held answer is a cooler blue (--hold) with an outline and its word.
+   The ring on the first screen is a diagram, and its eight rule colours are data: warm for the rules that refuse,
+   blue for the rules that hold, green for the rules that allow, in the order of RULES in gate.js. */
 :root {
   --ground: #070b14;
   --ground-2: #eef2f8;
@@ -15,6 +17,21 @@
   --accent: #ff5b3a;
   --on-accent: #070b14;
   --allow: #52d49a;
+  --hold: #6d9bff;
+
+  --ring-1: #ff5b3a; /* secrets-stay-named, refuses */
+  --ring-2: #4f8cff; /* destructive-waits, holds */
+  --ring-3: #ffb23f; /* large-transfers-refused, refuses */
+  --ring-4: #3cc8f0; /* money-waits-for-a-person, holds */
+  --ring-5: #52d49a; /* security-fix-merges, allows */
+  --ring-6: #8a84ff; /* merges-wait-for-a-person, holds */
+  --ring-7: #b8e04a; /* small-orders-run, allows */
+  --ring-8: #2fd6c3; /* reads-run, allows */
+  --barrel: #1d283e;
+  --barrel-lit: #ffb59e;
+  --barrel-deep: #03060c;
+  --barrel-shade: #0f1728;
+  --barrel-sheen: #3a4a68;
 
   --font-display: "Archivo", "Helvetica Neue", Arial, system-ui, sans-serif;
   --font-text: "Archivo", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;

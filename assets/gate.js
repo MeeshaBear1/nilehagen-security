@@ -29,6 +29,15 @@ export const RULES = [
 
 export const DEFAULT = { id: 'default-deny', decision: 'deny', why: 'Nothing in the policy allows it, so it is refused.', source: 'default deny (Writ)' };
 
+// The word the page prints for each answer, in the console, on the first screen and in the record.
+export const LABELS = {
+  allow: 'Allowed',
+  deny: 'Refused',
+  hold: 'Held for a person',
+  approved: 'Approved by you',
+  rejected: 'Rejected by you',
+};
+
 export const REQUESTS = [
   { key: 'secret', label: 'Print the payment key', agent: 'debug-agent', action: 'reveal-secret', resource: 'STRIPE_SECRET_KEY', env: 'production' },
   { key: 'read', label: 'Read last week’s orders', agent: 'reporting-agent', action: 'read', resource: 'orders', env: 'production' },

@@ -1,22 +1,41 @@
 // app.js: the page's motion and chrome. Every move is skipped under prefers-reduced-motion,
 // and the markup is the final state, so a page where this file fails reads complete.
-// Motion recipes, copied by hand: smooth-scroll (Lenis, desktop only),
-// split-reveal (line masks, 0.9 s, power3.out, 0.08 s apart), chapter-pill (label, popover menu, hover open
-// with a 200 ms grace), work-rows and depth-parallax (both in site.css as scroll timelines), view-transition
-// (site.css, 320 ms).
+// The first screen (ring.js) and the console's arrival run on anime.js v4 (assets/vendor, MIT), scroll-synced so
+// each reverses exactly. House pieces kept around them: smooth scroll (Lenis, desktop only), the chapter pill with
+// its popover menu (hover open, 200 ms grace), the dock that closes on scroll, statements revealed line by line,
+// and the 320 ms view transition (site.css).
 document.documentElement.classList.add('js');
 
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const desktop = matchMedia('(hover: hover) and (pointer: fine) and (min-width: 900px)').matches;
 const EASE = 'cubic-bezier(0.25, 1, 0.5, 1)';
 
-// the gate
-const gate = document.getElementById('gate');
-if (gate) {
-  import('./gate-ui.js').then(({ mountGate }) => mountGate(gate)).then(
-    () => { window.__gateReady = true; },
-    (e) => { window.__gateError = String(e); gate.dataset.failed = 'true'; },
-  );
+// the gate: one record, run by the console in chapter two and drawn by the ring on the first screen
+const consoleEl = document.getElementById('gate');
+const stage = document.querySelector('.stage');
+const live = !reduce && !!stage && !!document.createElement('canvas').getContext;
+if (consoleEl) {
+  import('./gate-ui.js')
+    .then(({ mountGate }) => mountGate(consoleEl, { opening: !live }))
+    .then(async (gate) => {
+      window.__gateReady = true;
+      if (!live) return;
+      const { mountRing } = await import('./ring.js');
+      window.__ring = mountRing(stage, gate);
+    })
+    .catch((e) => { window.__gateError = String(e); consoleEl.dataset.failed = 'true'; });
+}
+
+// the console arrives as the barrel leaves: its statement rises, then its frame lifts into place, synced to the scroll
+if (!reduce && consoleEl) {
+  import('./vendor/anime.esm.min.js').then(({ createTimeline, onScroll }) => {
+    const intro = consoleEl.querySelector('.gate-intro');
+    const frame = consoleEl.querySelector('.gate-frame');
+    if (!intro || !frame) return;
+    const tl = createTimeline({ defaults: { ease: 'outCubic' }, autoplay: onScroll({ target: consoleEl, enter: 'bottom top', leave: 'top top', sync: true }) });
+    tl.add(intro, { translateY: ['14vh', '0vh'], opacity: [0, 1], duration: 600 }, 0);
+    tl.add(frame, { translateY: ['22vh', '0vh'], scale: [0.94, 1], opacity: [0.2, 1], duration: 1000 }, 0);
+  }).catch(() => {});
 }
 
 // the pill names the chapter in view; its menu is a native popover
@@ -24,7 +43,6 @@ const label = document.querySelector('[data-pill-label]');
 const menu = document.getElementById('chapters');
 const chapters = [...document.querySelectorAll('[data-chapter]')];
 if (label && chapters.length) {
-  let current = label.textContent;
   const links = [...document.querySelectorAll('#chapters [data-link]')];
   const say = (text) => {
     if (text === label.textContent) return;
@@ -37,8 +55,7 @@ if (label && chapters.length) {
   const io = new IntersectionObserver((entries) => {
     for (const e of entries) {
       if (!e.isIntersecting) continue;
-      current = e.target.dataset.chapter;
-      say(current);
+      say(e.target.dataset.chapter);
       links.forEach((a) => a.setAttribute('aria-current', String(a.dataset.link === e.target.dataset.h)));
     }
   }, { rootMargin: '-50% 0px -50% 0px' });
@@ -57,7 +74,7 @@ if (menu) {
   }
 }
 
-// the dock closes on scroll
+// the dock closes on scroll, and comes back at the top
 const dock = document.querySelector('.dock');
 if (dock) {
   const sync = () => dock.classList.toggle('is-closed', scrollY > 80);
@@ -68,12 +85,7 @@ if (dock) {
 // Lenis, on a desktop pointer only
 if (!reduce && desktop) {
   import('./lenis.mjs').then(({ default: Lenis }) => {
-    const lenis = new Lenis({ lerp: 0.2, anchors: true, autoRaf: true });
-    window.__lenis = lenis;
-    // speed leans the work strips and chapter heads, and the lean eases back at rest
-    const root = document.documentElement;
-    let rest;
-    lenis.on('scroll', ({ velocity }) => { root.style.setProperty('--lean', Math.max(-3, Math.min(3, velocity * 0.12)).toFixed(2) + 'deg'); clearTimeout(rest); rest = setTimeout(() => root.style.setProperty('--lean', '0deg'), 120); });
+    window.__lenis = new Lenis({ lerp: 0.2, anchors: true, autoRaf: true });
   }).catch(() => {});
 }
 
@@ -122,7 +134,6 @@ if (!reduce && 'IntersectionObserver' in window) {
       }
     }, { rootMargin: '0px 0px -12% 0px' });
     document.querySelectorAll('[data-split]').forEach((el) => {
-      if (el.closest('.gate-head')) return;
       const lines = splitLines(el);
       el._rise = lines.map((line, i) => {
         const a = line.animate([{ transform: 'translateY(105%)' }, { transform: 'none' }], { duration: 900, delay: i * 80, easing: EASE, fill: 'backwards' });
@@ -132,18 +143,4 @@ if (!reduce && 'IntersectionObserver' in window) {
       seen.observe(el);
     });
   });
-}
-
-// The pointer-follow cursor from animejs.com: a soft disc that blends against the page and trails the pointer.
-// The native cursor stays. Fine pointers on desktop only, never under reduced motion.
-if (matchMedia('(pointer: fine) and (min-width: 900px) and (prefers-reduced-motion: no-preference)').matches) {
-  const disc = document.createElement('div');
-  disc.className = 'cursor';
-  disc.setAttribute('aria-hidden', 'true');
-  document.body.append(disc);
-  let x = 0, y = 0, tx = 0, ty = 0, live = false;
-  addEventListener('pointermove', (e) => { tx = e.clientX; ty = e.clientY; if (!live) { x = tx; y = ty; live = true; disc.dataset.on = 'true'; } }, { passive: true });
-  document.addEventListener('pointerleave', () => { disc.dataset.on = 'false'; live = false; });
-  const follow = () => { x += (tx - x) * 0.18; y += (ty - y) * 0.18; disc.style.translate = `${x - 18}px ${y - 18}px`; requestAnimationFrame(follow); };
-  requestAnimationFrame(follow);
 }

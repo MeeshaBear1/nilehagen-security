@@ -2,7 +2,8 @@
 // example record the page shows without JavaScript. Run from the repository root: node scripts/build-site.mjs
 // Every visible sentence is the text of build/COPY.md; scripts/check-copy.mjs fails when one is not.
 import { writeFileSync, mkdirSync } from 'node:fs';
-import { REQUESTS, decide, makeSigner, Ledger } from '../assets/gate.js';
+import { RULES, REQUESTS, LABELS, decide, makeSigner, Ledger } from '../assets/gate.js';
+import { TAU, TOP, U, TRAIL, STEP, dot, angleOf, arcSpan, bitsOf, rowY, tone, dashes, spiral } from '../assets/ring-geometry.js';
 
 const ORIGIN = process.env.SITE_ORIGIN || 'https://nilehagen-security.vercel.app';
 const EMAIL = 'nilehagen@gmail.com';
@@ -16,6 +17,15 @@ const META = {
   ogTitle: 'Know what every agent was allowed to do',
   ogAlt: 'The gate refusing an agent’s request to print a payment key, with the signed record below it.',
 };
+
+// The first screen and the console's new lines (build/COPY.md, section stage and console)
+const H1 = 'Know what every agent was allowed to do.';
+const STAGE_LINE = 'Eight written rules answer each request in your browser.';
+const STILL_LABEL = 'The gate drawn as a ring of its eight rules. Two refused requests stop at the ring in red, and the signed record stands at its centre, one line for each entry.';
+const CONSOLE_H2 = 'Run the gate, then rewrite its record';
+const CONSOLE_LEDE = 'This page runs a small copy of the controls I build around AI agents. Pick a request and a written rule answers it, the answer is signed in your browser, and the record keeps it. Then rewrite an old entry and check the record. It names the entry you changed.';
+const CONSOLE_TIE = 'Every request the ring above showed is an entry in this record.';
+const CONSOLE_NOTE = 'The eight rules are written for this page, and each one is modelled on a control in my own systems, named beside its answer. The signing key is made in this browser and never leaves it.';
 
 const CHAPTERS = [
   { h2: 'Every red flag quotes its clause', ps: [
@@ -119,20 +129,58 @@ async function exampleRecord() {
   const signer = await makeSigner();
   const L = new Ledger(signer);
   const at = new Date().toISOString().replace(/\.\d+Z$/, 'Z');
-  const pick = (k) => REQUESTS.find((r) => r.key === k);
-  const first = pick('secret');
-  const v = decide(first);
-  await L.append(first, v, at);
-  await L.append(pick('read'), decide(pick('read')), at);
-  const refund = pick('refund');
-  const held = await L.append(refund, decide(refund), at);
-  await L.resolve(held.seq, true, 'reviewer', at);
-  return { record: await L.export(), first, verdict: v, alg: signer.alg };
+  // the gate's eight requests three times over, then the payment key asked for again, so the record the still
+  // draws ends on a refusal, as the live ring does most of the time
+  for (const r of [...REQUESTS, ...REQUESTS, ...REQUESTS, REQUESTS[0]]) await L.append(r, decide(r), at);
+  const first = REQUESTS[0];
+  return { record: await L.export(), first, verdict: decide(first), alg: signer.alg };
 }
 const short = (h) => `${h.slice(0, 8)}…${h.slice(-4)}`;
-const LABELS = { allow: 'Allowed', deny: 'Refused', hold: 'Held for a person', approved: 'Approved by you', rejected: 'Rejected by you' };
+const f1 = (n) => Math.round(n * 100) / 100;
 
-function chrome(chapterLinks, label) {
+// The still: the same drawing ring.js makes live, from the record signed above, for a page read with no JavaScript
+// or with reduced motion. Every number comes from ring-geometry.js.
+function ringStill(entries) {
+  const n = entries.length;
+  const last = entries[n - 1];
+  const bits = bitsOf(last.hash);
+  const ticks = bits.map((b, i) => {
+    const t = TOP + (i / 256) * TAU, c = Math.cos(t), s = Math.sin(t), r1 = U.tick + 1.2 + 4.6 * b;
+    return `M${f1(U.tick * c)} ${f1(U.tick * s)}L${f1(r1 * c)} ${f1(r1 * s)}`;
+  }).join('');
+  const arcs = RULES.map((r, i) => {
+    const [t0, t1] = arcSpan(i);
+    return `<path class="arc a${i + 1}" d="M${f1(U.arc * Math.cos(t0))} ${f1(U.arc * Math.sin(t0))}A${U.arc} ${U.arc} 0 0 1 ${f1(U.arc * Math.cos(t1))} ${f1(U.arc * Math.sin(t1))}"/>`;
+  }).join('');
+  const rows = entries.map((e, i) => {
+    const y = rowY(i, n);
+    const d = dashes(e.hash, y).map(([a, b]) => `M${f1(a)} ${f1(y)}H${f1(b)}`).join('');
+    return `<path class="row row-${tone(e.decision)}" d="${d}"/>`;
+  }).join('');
+  // two refusals stopped at the ring, each with the trail of its spiral: the payment key at its rule, and a request
+  // no rule names at the notch
+  const mark = (rule) => Array.from({ length: TRAIL }, (_, j) => {
+    const [x, y] = spiral(angleOf(rule), 0, 1 - j * STEP);
+    return `<circle class="mark" cx="${f1(x)}" cy="${f1(y)}" r="${f1(dot(j))}" opacity="${f1(1 - j / (TRAIL + 1))}"/>`;
+  }).join('');
+  const tag = (rule, text) => {
+    const ang = angleOf(rule), rad = U.arc + 13, c = Math.cos(ang);
+    const anchor = c > 0.3 ? 'start' : c < -0.3 ? 'end' : 'middle';
+    return `<text class="tag" x="${f1(rad * c)}" y="${f1(rad * Math.sin(ang) + (rule === 'default-deny' ? -2 : 1.5))}" text-anchor="${anchor}">${text}</text>`;
+  };
+  return `<svg class="ring-still" viewBox="${-U.view} ${-U.view} ${2 * U.view} ${2 * U.view}" role="img" aria-label="${esc(STILL_LABEL)}">
+      <defs><filter id="ring-glow" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="2.2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
+      <circle class="plate" r="${U.plate}"/><circle class="disc" r="${U.disc}"/>
+      <path class="ticks" d="${ticks}"/>
+      <g class="glow">${arcs}</g>
+      <path class="notch" d="M0 ${-(U.arc - 5)}V${-(U.arc + 5)}"/>
+      <g>${rows}</g>
+      <g>${mark(RULES[0].id)}${mark('default-deny')}</g>
+      ${tag(RULES[0].id, RULES[0].id)}${tag('default-deny', 'default-deny')}
+    </svg>`;
+}
+
+function chrome(chapterLinks, label, dock = false) {
   const links = chapterLinks.map(([text, href, id]) => `<li><a href="${href}" data-link="${id || ''}">${esc(text)}</a></li>`).join('');
   return `<a class="skip" href="#gate">Skip to the gate</a>
 <header>
@@ -147,7 +195,7 @@ function chrome(chapterLinks, label) {
     <ul aria-labelledby="chapters-h">${links}</ul>
     ${doors()}
   </nav>
-  <div class="dock">${dockDoors()}</div>
+  ${dock ? `<div class="dock">${dockDoors()}</div>` : ''}
 </header>`;
 }
 
@@ -192,13 +240,10 @@ const tiles = (arr, label) => `<div class="strip"><ul aria-label="${esc(label)}"
 const para = (p) => `<p>${p.includes('<a ') ? p : esc(p)}</p>`;
 const section = (c, cls = '') => {
   const id = slug(c.h2);
-  const cut = c.ps[0].includes('<a ') ? -1 : c.ps[0].search(/[.?!] (?=[A-Z])/);
-  const lead = cut < 0 ? c.ps[0] : c.ps[0].slice(0, cut + 1);
-  const more = [...(cut < 0 ? [] : [c.ps[0].slice(cut + 2)]), ...c.ps.slice(1)];
   return `<section class="chapter ${cls}" data-chapter="${esc(c.h2)}" data-h="${id}" aria-labelledby="${id}">
   <div class="chapter-inner">
     <div class="chapter-head"><h2 id="${id}" data-split>${esc(c.h2)}</h2></div>
-    <div class="chapter-body">${para(lead)}${more.length ? `<details class="more"><summary>Read the rest</summary>${more.map(para).join('\n      ')}</details>` : ''}</div>
+    <div class="chapter-body">${c.ps.map(para).join('\n      ')}</div>
     ${tiles(c.tiles, 'The numbers behind this chapter')}
   </div>
 </section>`;
@@ -212,6 +257,7 @@ async function main() {
   const rows = record.entries.map((e) => `<tr data-seq="${e.seq}"><td>${e.seq}</td><td>${e.at.slice(11, 19)}</td><td>${esc(e.agent)}</td><td>${esc(e.action)}</td><td data-decision="${e.decision}">${LABELS[e.decision]}</td><td class="mono" title="${e.hash}">${short(e.hash)}</td><td class="mono" title="${e.sig}">${short(e.sig)}</td><td></td></tr>`).join('\n          ');
   const reqItems = REQUESTS.map((r) => `<li><span class="static-req"><span class="gate-agent">${esc(r.agent)}</span><span class="gate-label">${esc(r.label)}</span></span></li>`).join('');
   const e1 = record.entries[0];
+  const last = record.entries[record.entries.length - 1];
   const receiptHtml = [['Entry', String(e1.seq)], ['Hash', e1.hash], ['Signature', e1.sig], ['Parent', e1.prev]].map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
   const staticVerdict = `<p class="gate-ask">${esc(first.agent)} asks: ${esc(first.label)}</p>
       <p class="gate-decision">${LABELS[verdict.decision]}</p>
@@ -219,8 +265,9 @@ async function main() {
       <p class="gate-rule">Rule ${verdict.rule}, modelled on ${esc(verdict.source)}. Signed as entry 1.</p>`;
 
   const nav = [
-    ['The gate', '#gate', 'gate'],
-    [PARTS.length ? 'Five parts, one record' : '', '#five-parts-one-record', 'five-parts-one-record'],
+    ['The gate', '#top', 'top'],
+    [CONSOLE_H2, '#gate', 'gate'],
+    ['Five parts, one record', '#five-parts-one-record', 'five-parts-one-record'],
     ...CHAPTERS.map((c) => [c.h2, `#${slug(c.h2)}`, slug(c.h2)]),
     [PLAINLY.h2, `#${slug(PLAINLY.h2)}`, slug(PLAINLY.h2)],
     ['The terms, defined', '#the-terms-defined', 'the-terms-defined'],
@@ -237,18 +284,32 @@ async function main() {
 
   const index = `${head({ title: META.title, description: META.description, path: '/', ld: [person, site] })}
 <body>
-${chrome(nav, 'The gate')}
+${chrome(nav, 'The gate', true)}
 <main>
-<section class="gate" id="gate" data-chapter="The gate" data-h="gate" aria-labelledby="${slug('Know what every agent was allowed to do.')}">
-  <div class="gate-wrap">
+<section class="stage" id="top" data-chapter="The gate" data-h="top" aria-labelledby="${slug(H1)}">
+  <div class="stage-copy">
+    <h1 id="${slug(H1)}">${esc(H1)}</h1>
+    <p class="stage-line">${esc(STAGE_LINE)}</p>
+  </div>
+  ${ringStill(record.entries)}
+  <div class="stage-pin" aria-hidden="true">
+    <canvas class="ring-live" aria-hidden="true"></canvas>
+    <svg class="ring-tags" aria-hidden="true"></svg>
+    <p class="readout" aria-hidden="true"><span>Entry</span><output data-ro-seq>${last.seq}</output><output data-ro-answer data-tone="${tone(last.decision)}">${LABELS[last.decision]}</output><output data-ro-rule>${last.rule}</output><code data-ro-hash>${last.hash.slice(0, 16)}</code></p>
+  </div>
+</section>
+
+<section class="gate" id="gate" data-chapter="${esc(CONSOLE_H2)}" data-h="gate" aria-labelledby="${slug(CONSOLE_H2)}">
+  <div class="gate-intro">
+    <h2 id="${slug(CONSOLE_H2)}" data-split>${esc(CONSOLE_H2)}</h2>
+    <p class="lede">${esc(CONSOLE_LEDE)}</p>
+    <p class="gate-note">${esc(CONSOLE_TIE)}</p>
+  </div>
+  <div class="gate-frame">
   <div class="gate-grid">
     <div class="gate-head">
-      <p class="name">Nile Hagen, AI engineer</p>
-      <h1 id="${slug('Know what every agent was allowed to do.')}">Know what every agent was allowed to do.</h1>
-      <p class="lede">This page runs a small copy of the controls I build around AI agents.</p>
-      <details class="more"><summary>How the gate works</summary><p>Pick a request and a written rule answers it, the answer is signed in your browser, and the record keeps it. Then rewrite an old entry and check the record. It names the entry you changed.</p></details>
       <div class="gate-requests">
-        <h2 id="requests">Requests</h2>
+        <h3 id="requests">Requests</h3>
         <ol data-gate-requests aria-labelledby="requests">${reqItems}</ol>
       </div>
     </div>
@@ -257,7 +318,6 @@ ${chrome(nav, 'The gate')}
       ${staticVerdict}
       </div>
       <dl class="receipt" data-gate-receipt>${receiptHtml}</dl>
-      <div class="hash-grid" data-gate-grid aria-hidden="true">${[...e1.hash].map((c, i) => `<i data-n="${c}"></i>`).join('')}</div>
       <div class="record-wrap" role="region" aria-label="The record, newest last" tabindex="0">
         <table data-gate-record>
           <thead><tr><th scope="col">#</th><th scope="col">Time</th><th scope="col">Agent</th><th scope="col">Action</th><th scope="col">Answer</th><th scope="col">Hash</th><th scope="col">Signature</th><th scope="col">Rewrite</th></tr></thead>
@@ -277,7 +337,7 @@ ${chrome(nav, 'The gate')}
       </div>
       <p data-gate-status aria-live="polite"></p>
       <p class="gate-note static-only">This record was signed when the page was built. With JavaScript on, the gate runs live in your browser.</p>
-      <details class="more"><summary>About the rules and the key</summary><p class="gate-note">The eight rules are written for this page, and each one is modelled on a control in my own systems, named beside its answer. The signing key is made in this browser and never leaves it.</p></details>
+      <p class="gate-note">${esc(CONSOLE_NOTE)}</p>
     </div>
   </div>
   </div>
@@ -322,7 +382,7 @@ ${footer}
 
   const termsPage = `${head({ title: 'The terms, defined · Nile Hagen', description: TERMS_LEDE.split('. ').slice(0, 2).join('. ') + '.', path: '/terms/', ld: [{ '@context': 'https://schema.org', '@type': 'DefinedTermSet', name: 'The terms, defined', hasDefinedTerm: TERMS.map(([t, d]) => ({ '@type': 'DefinedTerm', name: t, description: d, url: `${ORIGIN}/terms/#${slug(t)}` })) }] })}
 <body>
-${chrome([['The gate', '/#gate', ''], ['The terms, defined', '#the-terms-defined', 'the-terms-defined'], ['Talk to Nile', '/#talk-to-nile', '']], 'The terms, defined')}
+${chrome([['The gate', '/', ''], ['The terms, defined', '#the-terms-defined', 'the-terms-defined'], ['Talk to Nile', '/#talk-to-nile', '']], 'The terms, defined')}
 <main class="terms-page" id="gate" data-chapter="The terms, defined" data-h="the-terms-defined" aria-labelledby="the-terms-defined">
   <h1 id="the-terms-defined" data-split>The terms, defined</h1>
   <p class="lede">${esc(TERMS_LEDE)}</p>
@@ -340,7 +400,7 @@ ${footer}
   mkdirSync('privacy', { recursive: true });
   const priv = `${head({ title: 'Privacy · Nile Hagen', description: 'This site sets no cookies, loads no trackers and stores nothing about you.', path: '/privacy/' })}
 <body>
-${chrome([['The gate', '/#gate', '']], 'Privacy')}
+${chrome([['The gate', '/', '']], 'Privacy')}
 <main class="notfound" id="gate">
   <h1 id="privacy">Privacy</h1>
   <p>This site sets no cookies, loads no trackers and stores nothing about you. The gate on the home page runs in your browser, and the key it signs with is made there and never sent anywhere.</p>
@@ -363,7 +423,7 @@ ${footer}
   writeFileSync('privacy/index.html', priv);
   const nf = `${head({ title: 'No page at this address · Nile Hagen', description: 'The gate is on the home page, and it runs in your browser.', path: '/404', noindex: true })}
 <body>
-${chrome([['The gate', '/#gate', '']], 'No page at this address')}
+${chrome([['The gate', '/', '']], 'No page at this address')}
 <main class="notfound" id="gate">
   <h1 id="no-page-at-this-address">No page at this address</h1>
   <p>The gate is on the home page, and it runs in your browser.</p>
