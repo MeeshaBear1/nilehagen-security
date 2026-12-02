@@ -3,7 +3,7 @@
 // Every visible sentence is the text of build/COPY.md; scripts/check-copy.mjs fails when one is not.
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { RULES, REQUESTS, LABELS, decide, makeSigner, Ledger } from '../assets/gate.js';
-import { TAU, TOP, U, TRAIL, STEP, dot, angleOf, arcSpan, bitsOf, rowY, tone, dashes, spiral } from '../assets/ring-geometry.js';
+import { TAU, TOP, tone } from '../assets/ring-geometry.js';
 
 const ORIGIN = process.env.SITE_ORIGIN || 'https://nilehagen-security.vercel.app';
 const EMAIL = 'nilehagen@gmail.com';
@@ -122,7 +122,7 @@ const DOORS = {
   code: `<a class="door" href="${GITHUB}" rel="me">See the Public Code</a>`,
 };
 const doors = () => `<ul class="doors"><li>${DOORS.email}</li><li>${DOORS.resume}</li><li>${DOORS.code}</li></ul>`;
-const dockDoors = () => `<ul class="doors"><li>${DOORS.email}</li><li>${DOORS.resume}</li></ul>`;
+const dockDoors = () => `<ul class="doors"><li>${DOORS.email.replace('door primary', 'door')}</li><li>${DOORS.resume}</li></ul>`;
 
 // the example record, signed now with a key made in this process
 async function exampleRecord() {
@@ -136,48 +136,18 @@ async function exampleRecord() {
   return { record: await L.export(), first, verdict: decide(first), alg: signer.alg };
 }
 const short = (h) => `${h.slice(0, 8)}…${h.slice(-4)}`;
-const f1 = (n) => Math.round(n * 100) / 100;
 
-// The still: the same drawing ring.js makes live, from the record signed above, for a page read with no JavaScript
-// or with reduced motion. Every number comes from ring-geometry.js.
-function ringStill(entries) {
-  const n = entries.length;
-  const last = entries[n - 1];
-  const bits = bitsOf(last.hash);
-  const ticks = bits.map((b, i) => {
-    const t = TOP + (i / 256) * TAU, c = Math.cos(t), s = Math.sin(t), r1 = U.tick + 1.2 + 4.6 * b;
-    return `M${f1(U.tick * c)} ${f1(U.tick * s)}L${f1(r1 * c)} ${f1(r1 * s)}`;
+// The poster: the resting frame of the rendered ring (scripts/poster.mjs), shown before the live ring starts, and
+// in its place under reduced motion or without WebGL. The labels name the eight rules and the default deny around it;
+// the stylesheet places them over the poster, and ring.js moves them with the live ring.
+const POSTER = 1600;
+function ringLabels() {
+  const items = [...RULES.map((r) => r.id), 'default-deny'].map((id, i) => {
+    const t = i < RULES.length ? TOP + (i + 0.5) * (TAU / RULES.length) : TOP, c = Math.cos(t), s = Math.sin(t);
+    const side = c > 0.35 ? 'start' : c < -0.35 ? 'end' : s < 0 ? 'top' : 'bottom';
+    return `<li data-side="${side}" data-tone="${i < RULES.length ? tone(RULES[i].decision) : 'deny'}"><span class="rule-tag">${id.replace(/-/g, '-<wbr>')}</span></li>`;
   }).join('');
-  const arcs = RULES.map((r, i) => {
-    const [t0, t1] = arcSpan(i);
-    return `<path class="arc a${i + 1}" d="M${f1(U.arc * Math.cos(t0))} ${f1(U.arc * Math.sin(t0))}A${U.arc} ${U.arc} 0 0 1 ${f1(U.arc * Math.cos(t1))} ${f1(U.arc * Math.sin(t1))}"/>`;
-  }).join('');
-  const rows = entries.map((e, i) => {
-    const y = rowY(i, n);
-    const d = dashes(e.hash, y).map(([a, b]) => `M${f1(a)} ${f1(y)}H${f1(b)}`).join('');
-    return `<path class="row row-${tone(e.decision)}" d="${d}"/>`;
-  }).join('');
-  // two refusals stopped at the ring, each with the trail of its spiral: the payment key at its rule, and a request
-  // no rule names at the notch
-  const mark = (rule) => Array.from({ length: TRAIL }, (_, j) => {
-    const [x, y] = spiral(angleOf(rule), 0, 1 - j * STEP);
-    return `<circle class="mark" cx="${f1(x)}" cy="${f1(y)}" r="${f1(dot(j))}" opacity="${f1(1 - j / (TRAIL + 1))}"/>`;
-  }).join('');
-  const tag = (rule, text) => {
-    const ang = angleOf(rule), rad = U.arc + 13, c = Math.cos(ang);
-    const anchor = c > 0.3 ? 'start' : c < -0.3 ? 'end' : 'middle';
-    return `<text class="tag" x="${f1(rad * c)}" y="${f1(rad * Math.sin(ang) + (rule === 'default-deny' ? -2 : 1.5))}" text-anchor="${anchor}">${text}</text>`;
-  };
-  return `<svg class="ring-still" viewBox="${-U.view} ${-U.view} ${2 * U.view} ${2 * U.view}" role="img" aria-label="${esc(STILL_LABEL)}">
-      <defs><filter id="ring-glow" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="2.2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
-      <circle class="plate" r="${U.plate}"/><circle class="disc" r="${U.disc}"/>
-      <path class="ticks" d="${ticks}"/>
-      <g class="glow">${arcs}</g>
-      <path class="notch" d="M0 ${-(U.arc - 5)}V${-(U.arc + 5)}"/>
-      <g>${rows}</g>
-      <g>${mark(RULES[0].id)}${mark('default-deny')}</g>
-      ${tag(RULES[0].id, RULES[0].id)}${tag('default-deny', 'default-deny')}
-    </svg>`;
+  return `<ol class="ring-labels" aria-label="The eight written rules, and the default deny">${items}</ol>`;
 }
 
 function chrome(chapterLinks, label, dock = false) {
@@ -291,21 +261,24 @@ ${chrome(nav, 'The gate', true)}
     <h1 id="${slug(H1)}">${esc(H1)}</h1>
     <p class="stage-line">${esc(STAGE_LINE)}</p>
   </div>
-  ${ringStill(record.entries)}
+  <img class="ring-poster" src="/assets/ring-poster.webp" width="${POSTER}" height="${POSTER}" alt="${esc(STILL_LABEL)}" fetchpriority="high">
+  ${ringLabels()}
   <div class="stage-pin" aria-hidden="true">
     <canvas class="ring-live" aria-hidden="true"></canvas>
-    <svg class="ring-tags" aria-hidden="true"></svg>
     <p class="readout" aria-hidden="true"><span>Entry</span><output data-ro-seq>${last.seq}</output><output data-ro-answer data-tone="${tone(last.decision)}">${LABELS[last.decision]}</output><output data-ro-rule>${last.rule}</output><code data-ro-hash>${last.hash.slice(0, 16)}</code></p>
   </div>
 </section>
 
 <section class="gate" id="gate" data-chapter="${esc(CONSOLE_H2)}" data-h="gate" aria-labelledby="${slug(CONSOLE_H2)}">
-  <div class="gate-intro">
-    <h2 id="${slug(CONSOLE_H2)}" data-split>${esc(CONSOLE_H2)}</h2>
-    <p class="lede">${esc(CONSOLE_LEDE)}</p>
-    <p class="gate-note">${esc(CONSOLE_TIE)}</p>
-  </div>
   <div class="gate-frame">
+  <header class="gate-intro">
+    <div class="gate-say">
+      <h2 id="${slug(CONSOLE_H2)}">${esc(CONSOLE_H2)}</h2>
+      <p class="lede">${esc(CONSOLE_LEDE)}</p>
+      <p class="gate-note">${esc(CONSOLE_TIE)}</p>
+    </div>
+    <ol class="gate-steps"><li>Pick a request.</li><li>Then rewrite any past entry and check the record.</li></ol>
+  </header>
   <div class="gate-grid">
     <div class="gate-head">
       <div class="gate-requests">
@@ -329,7 +302,7 @@ ${chrome(nav, 'The gate', true)}
       <div class="gate-foot">
         <p class="signing">Signed with <output data-gate-alg>${alg}</output></p>
         <div class="gate-controls doors">
-          <button type="button" class="door" data-gate-check>Check the Record</button>
+          <button type="button" class="door primary" data-gate-check>Check the Record</button>
           <button type="button" class="door" data-gate-download>Download the Record</button>
           <button type="button" class="door" data-gate-reset>Start Over</button>
         </div>

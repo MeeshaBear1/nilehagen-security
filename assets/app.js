@@ -1,7 +1,7 @@
 // app.js: the page's motion and chrome. Every move is skipped under prefers-reduced-motion,
 // and the markup is the final state, so a page where this file fails reads complete.
-// The first screen (ring.js) and the console's arrival run on anime.js v4 (assets/vendor, MIT), scroll-synced so
-// each reverses exactly. House pieces kept around them: smooth scroll (Lenis, desktop only), the chapter pill with
+// The first screen (ring.js) is rendered with three.js and timed by anime.js v4 (assets/vendor, MIT), as is the
+// console's arrival, each scroll-synced so it reverses exactly. Without WebGL the poster stays, labelled. House pieces kept around them: smooth scroll (Lenis, desktop only), the chapter pill with
 // its popover menu (hover open, 200 ms grace), the dock that closes on scroll, statements revealed line by line,
 // and the 320 ms view transition (site.css).
 document.documentElement.classList.add('js');
@@ -13,28 +13,28 @@ const EASE = 'cubic-bezier(0.25, 1, 0.5, 1)';
 // the gate: one record, run by the console in chapter two and drawn by the ring on the first screen
 const consoleEl = document.getElementById('gate');
 const stage = document.querySelector('.stage');
-const live = !reduce && !!stage && !!document.createElement('canvas').getContext;
+const live = !reduce && !!stage;
 if (consoleEl) {
   import('./gate-ui.js')
     .then(({ mountGate }) => mountGate(consoleEl, { opening: !live }))
     .then(async (gate) => {
       window.__gateReady = true;
       if (!live) return;
-      const { mountRing } = await import('./ring.js');
-      window.__ring = mountRing(stage, gate);
+      const ring = await import('./ring.js').then((m) => m.mountRing(stage, gate)).catch(() => null);
+      window.__ring = ring;
+      // no WebGL: the poster stays, the stage stops pinning, and the console opens on a refusal itself
+      if (!ring) { stage.dataset.still = 'true'; await gate.open(); }
     })
     .catch((e) => { window.__gateError = String(e); consoleEl.dataset.failed = 'true'; });
 }
 
-// the console arrives as the barrel leaves: its statement rises, then its frame lifts into place, synced to the scroll
+// the console arrives as the barrel leaves: one frame lifts into place, synced to the scroll
 if (!reduce && consoleEl) {
   import('./vendor/anime.esm.min.js').then(({ createTimeline, onScroll }) => {
-    const intro = consoleEl.querySelector('.gate-intro');
     const frame = consoleEl.querySelector('.gate-frame');
-    if (!intro || !frame) return;
+    if (!frame) return;
     const tl = createTimeline({ defaults: { ease: 'outCubic' }, autoplay: onScroll({ target: consoleEl, enter: 'bottom top', leave: 'top top', sync: true }) });
-    tl.add(intro, { translateY: ['14vh', '0vh'], opacity: [0, 1], duration: 600 }, 0);
-    tl.add(frame, { translateY: ['22vh', '0vh'], scale: [0.94, 1], opacity: [0.2, 1], duration: 1000 }, 0);
+    tl.add(frame, { translateY: ['16vh', '0vh'], scale: [0.95, 1], opacity: [0.3, 1], duration: 1000 }, 0);
   }).catch(() => {});
 }
 

@@ -1,250 +1,314 @@
-// ring.js: the first screen. The gate drawn as a ring of its eight rules, on a canvas and an SVG that anime.js drives.
-// Requests from the gate's own request set (REQUESTS in gate.js) arrive on a spiral. Each is decided by decide() and
-// signed into the page's one record (gate-ui.js) the moment it reaches the ring: a refusal stops there in the accent,
-// a held request waits at its rule, an allowed one passes to the centre. The record stands at the centre as a stack of
-// lines, one per signed entry, each cut from that entry's own hash. The ticks inside the ring are the 256 bits of the
-// newest hash. On scroll the ring extrudes into a barrel, one ring per entry, and turns. Its pose is a function of the
-// scroll position alone, so it reverses exactly when the scroll does, and no request is sent while it is turned away.
+// ring.js: the first screen. The gate as one machined object, rendered with three.js (WebGL 2, assets/vendor, MIT) and
+// timed by anime.js v4. The front is a bezel turned from one profile: a rail of eight steel arcs, one per written rule,
+// a notch at twelve o'clock for the default deny, a dial of 256 graduations that are the bits of the newest hash, and a
+// recessed well whose dark floor carries the record, one engraved line per signed entry. Requests from the gate's own
+// set (REQUESTS in gate.js) spiral in across the face. Each is decided by decide() and signed into the page's one record
+// (gate-ui.js) as it reaches the rail: a refusal lodges there in the accent, a held request waits at its rule, an allowed
+// one dives into the well. On scroll the bezel tilts, the barrel slides out behind it, one band per entry (a refusal is a
+// proud collar with an accent inlay, a hold a sunk band, allowed work a knurled grip), and the whole object turns about
+// its axis. The pose is a function of the scroll alone, so it reverses exactly, and no request is sent while it is turned.
+import * as THREE from './vendor/three.module.min.js';
+import { RoomEnvironment } from './vendor/RoomEnvironment.js';
 import { animate, createTimeline, createTimer, onScroll, stagger } from './vendor/anime.esm.min.js';
 import { RULES, REQUESTS, LABELS, decide } from './gate.js';
-import { TAU, SEG, TOP, U, CAP, TRAIL, STEP, dot, ruleAt, angleOf, arcSpan, bitsOf, rowY, tone, dashes, spiral } from './ring-geometry.js';
+import { TAU, TOP, U, CAP, TRAIL, STEP, ruleAt, angleOf, arcSpan, bitsOf, rowY, tone, dashes, spiral } from './ring-geometry.js';
 
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 const smooth = (v) => { const t = clamp01(v); return t * t * (3 - 2 * t); };
+const lerp = (a, b, t) => a + (b - a) * t;
+
+// Sizes in ring units (the rail of rules has a radius of 100), z towards the reader
+const S = { well: 76, floor: -14, face: 95, rail: 100, tube: 1.9, seat: 1.2, bezel: 110, back: -13.5, barrel: 94, len: 250, tickIn: 84 };
+const REST = { rx: 0.13, ry: -0.09 }; // the resting pose: a few degrees off axis, so the bezel reads as an object
+const FOV = 28;
+const BODY = 0, CHAMFER = 1, KNURL = 2, INLAY = 3, WALL = 4;
+// A rule a label sends a request to: the gate's own request that rule answers. large-transfers-refused answers none of
+// the eight, so it gets one written here.
+const LARGE = { key: 'large', label: 'Refund $25,000 on order 1182', agent: 'support-agent', action: 'refund', resource: 'order/1182', env: 'production', amount: 25000 };
+const requestFor = (id) => REQUESTS.find((r) => decide(r).rule === id) || LARGE;
+
+// Turn a profile of [radius, z, material, ambient occlusion] points about the z axis. Each edge takes the material of
+// its first point and keeps a hard crease with its neighbours, so shoulders and chamfers read as machined faces.
+function revolve(pts, segs, pitch) {
+  const pos = [], nor = [], uv = [], col = [], idx = [[], [], [], [], []];
+  for (let k = 0; k < pts.length - 1; k++) {
+    const [ra, za, m, aa] = pts[k], [rb, zb, , ab] = pts[k + 1];
+    const dr = rb - ra, dz = zb - za, l = Math.hypot(dr, dz);
+    if (l < 1e-6) continue;
+    const nr = -dz / l, nz = dr / l, around = Math.max(1, Math.round((Math.PI * (ra + rb)) / pitch)), v0 = pos.length / 3;
+    for (let j = 0; j <= segs; j++) {
+      const t = (j / segs) * TAU, c = Math.cos(t), s = Math.sin(t), u = (j / segs) * around;
+      pos.push(ra * c, ra * s, za, rb * c, rb * s, zb);
+      nor.push(nr * c, nr * s, nz, nr * c, nr * s, nz);
+      uv.push(u, za / pitch, u, zb / pitch);
+      col.push(aa, aa, aa, ab, ab, ab);
+    }
+    for (let j = 0; j < segs; j++) { const a = v0 + j * 2; idx[m].push(a, a + 1, a + 3, a, a + 3, a + 2); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  const all = [];
+  idx.forEach((list, m) => { if (list.length) g.addGroup(all.length, list.length, m); all.push(...list); });
+  g.setIndex(all);
+  return g;
+}
+
+// The knurl: a diamond grip cut by two sets of grooves at 45 degrees, as a normal map
+function knurlMap() {
+  const N = 64, data = new Uint8Array(N * N * 4), e = 1 / N;
+  const tri = (v) => Math.abs((((v % 1) + 1) % 1) - 0.5);
+  const h = (x, y) => Math.min(tri(x + y), tri(x - y));
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const x = i / N, y = j / N;
+    const nx = -(h(x + e, y) - h(x - e, y)) / (2 * e) * 0.5, ny = -(h(x, y + e) - h(x, y - e)) / (2 * e) * 0.5, l = Math.hypot(nx, ny, 1);
+    data.set([(nx / l * 0.5 + 0.5) * 255, (ny / l * 0.5 + 0.5) * 255, (1 / l * 0.5 + 0.5) * 255, 255], (j * N + i) * 4);
+  }
+  const t = new THREE.DataTexture(data, N, N);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true;
+  t.needsUpdate = true;
+  return t;
+}
 
 export function mountRing(stage, gate) {
   const pin = stage.querySelector('.stage-pin');
-  const still = stage.querySelector('.ring-still');
+  const still = stage.querySelector('.ring-poster');
   const canvas = stage.querySelector('.ring-live');
-  const tags = stage.querySelector('.ring-tags');
   const copy = stage.querySelector('.stage-copy');
   const readout = stage.querySelector('.readout');
-  const ctx = canvas.getContext('2d');
+  const labelList = stage.querySelector('.ring-labels');
+  let renderer;
+  try {
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+  } catch { return null; }
+  renderer.setClearColor(0x000000, 0);
+  renderer.toneMapping = THREE.NeutralToneMapping;
+  renderer.toneMappingExposure = 1.05;
+
   const css = getComputedStyle(document.documentElement);
   const tok = (n) => css.getPropertyValue(n).trim();
-  const C = {
-    arcs: RULES.map((_, i) => tok(`--ring-${i + 1}`)), deny: tok('--accent'), hold: tok('--hold'), allow: tok('--allow'),
-    ink: tok('--ink'), dim: tok('--ink-dim'), plate: tok('--ground'), disc: tok('--surface'), rule: tok('--rule'),
-    body: tok('--barrel'), lit: tok('--barrel-lit'), deep: tok('--barrel-deep'), shade: tok('--barrel-shade'), sheen: tok('--barrel-sheen'),
-  };
-  const lineColour = (d) => C[tone(d)] || C.ink;
+  const C = { deny: tok('--accent'), hold: tok('--hold'), ink: tok('--ink'), allow: tok('--ink') };
+  const TONE = { deny: new THREE.Color(C.deny), hold: new THREE.Color(C.hold), ink: new THREE.Color(C.ink), allow: new THREE.Color(C.ink) };
+  const ruleTone = (i) => (i < RULES.length ? tone(RULES[i].decision) : 'deny');
 
-  // geometry: the still is laid out by the stylesheet, and the canvas reads the ring's place and size from it
-  let W = 0, H = 0, dpr = 1, cx = 0, cy = 0, k = 1, phone = false;
-  const fit = () => {
-    const box = pin.getBoundingClientRect();
-    const s = still.getBoundingClientRect();
-    W = box.width; H = box.height; dpr = Math.min(devicePixelRatio || 1, 2); phone = W < 700;
-    canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
-    cx = s.left - box.left + s.width / 2; cy = s.top - box.top + s.height / 2; k = s.width / (2 * U.view);
-    tags.setAttribute('viewBox', `0 0 ${W} ${H}`);
-    placeTags();
-  };
+  // the scene: one key, one rim and a room for reflections, fixed to the camera for the whole scroll
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(FOV, 1, 10, 5000);
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const room = new RoomEnvironment();
+  const env = pmrem.fromScene(room, 0.04).texture;
+  scene.environment = env;
+  scene.environmentIntensity = 0.42;
+  const key = new THREE.DirectionalLight(0xfff0e2, 3.2); key.position.set(-320, 400, 520);
+  const rim = new THREE.DirectionalLight(0xc4d0ff, 2.1); rim.position.set(460, 220, -480);
+  scene.add(key, rim);
 
-  // state, all of it tweened by anime.js
-  const view = { p: 0 };
-  const intro = { a: 0, plate: 0 };
-  const segs = [...RULES.map(() => ({ flare: 0 })), { flare: 0 }]; // eight rules, then the default-deny notch
+  const rig = new THREE.Group();   // tilt, lean and travel
+  const spin = new THREE.Group();  // the turn about the axis
+  rig.rotation.order = 'YXZ';
+  rig.add(spin); scene.add(rig);
+
+  const knurl = knurlMap();
+  knurl.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  const M = [
+    new THREE.MeshPhysicalMaterial({ color: 0x222b3c, metalness: 0.82, roughness: 0.36, clearcoat: 0.6, clearcoatRoughness: 0.25, vertexColors: true }),
+    new THREE.MeshPhysicalMaterial({ color: 0xd3dae5, metalness: 1, roughness: 0.2, vertexColors: true }),
+    new THREE.MeshPhysicalMaterial({ color: 0x343a44, metalness: 0.92, roughness: 0.34, normalMap: knurl, normalScale: new THREE.Vector2(1.15, 1.15), vertexColors: true }),
+    new THREE.MeshStandardMaterial({ color: 0x2a0b05, metalness: 0.3, roughness: 0.4, emissive: TONE.deny, emissiveIntensity: 0.5 }),
+    new THREE.MeshPhysicalMaterial({ color: 0x0b0e15, metalness: 0.55, roughness: 0.34, vertexColors: true }),
+  ];
+
+  // the bezel, turned from one profile: well wall, lip, face, rail seat, outer chamfers, outer wall, back shoulder
+  const bezel = new THREE.Mesh(revolve([
+    [S.well, S.floor, WALL, 0.3], [S.well, -3, CHAMFER, 0.95], [S.well + 3, 0, BODY, 1], [S.face, 0, CHAMFER, 1],
+    [S.face + 1.5, S.seat, BODY, 1], [S.rail + 4, S.seat, CHAMFER, 1], [S.rail + 6, 0, CHAMFER, 1], [S.bezel, -2.5, BODY, 1],
+    [S.bezel, S.back + 1.5, CHAMFER, 1], [S.bezel - 1.5, S.back, BODY, 1], [S.barrel + 1, S.back, BODY, 0.45],
+  ], 160, 2.2), M);
+  spin.add(bezel);
+
+  // the well floor: dark glass with the record engraved in light
+  const rec = document.createElement('canvas');
+  rec.width = rec.height = matchMedia('(max-width: 899px)').matches ? 768 : 1024;
+  const rc = rec.getContext('2d');
+  const recTex = new THREE.CanvasTexture(rec);
+  recTex.colorSpace = THREE.SRGBColorSpace;
+  recTex.anisotropy = knurl.anisotropy;
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(S.well, 128), new THREE.MeshPhysicalMaterial({
+    color: 0x03050a, metalness: 0, roughness: 0.14, clearcoat: 1, clearcoatRoughness: 0.06, emissive: 0xffffff, emissiveMap: recTex, emissiveIntensity: 1.2,
+  }));
+  floor.position.z = S.floor + 0.02;
+  spin.add(floor);
+
+  // the rail: eight steel arcs, and the notch where a request no rule names is refused
+  const segs = [...RULES.map(() => ({ flare: 0, glow: 0, hover: 0 })), { flare: 0, glow: 0, hover: 0 }];
+  const arcs = RULES.map((_, i) => {
+    const [t0, t1] = arcSpan(i);
+    const mesh = new THREE.Mesh(new THREE.TorusGeometry(S.rail, S.tube, 12, 72, t1 - t0),
+      new THREE.MeshPhysicalMaterial({ color: 0xb8c1cf, metalness: 1, roughness: 0.24, emissive: 0x000000 }));
+    mesh.rotation.z = -t1; mesh.position.z = S.seat + S.tube;
+    spin.add(mesh);
+    return mesh;
+  });
+  const notch = new THREE.Mesh(new THREE.BoxGeometry(1.5, 10, 3.4), new THREE.MeshPhysicalMaterial({ color: 0xb8c1cf, metalness: 1, roughness: 0.24, emissive: 0x000000 }));
+  notch.position.set(0, S.rail, S.seat + 1.7);
+  spin.add(notch);
+  arcs.push(notch);
+  const spill = new THREE.PointLight(0xffffff, 0, 0, 2);
+  spin.add(spill);
+
+  // the dial: 256 graduations, each standing proud by one bit of the newest hash
   const ticks = Array.from({ length: 256 }, () => ({ v: 0 }));
-  const lines = []; // one per signed entry, index = seq - 1
-  const marks = [];
-  const scan = { at: -1, broken: -1 };
-
-  // the pose: tilt and extrude over the first half of the scroll, turn over the rest
-  // On a phone the ring starts a third of the way into its turn, so the first screen already shows it as an object
-  let E = 0, PSI = 0, OX = 0, OY = 0, SC = 1, LEN = 0;
-  const m = new Float64Array(9);
-  const D = 1700;
-  const pose = (p) => {
-    const e = smooth((p - 0.04) / 0.5), e0 = phone ? 0.34 : 0;
-    E = e0 + (1 - e0) * e;
-    PSI = smooth((p - 0.16) / 0.84) * 1.7 * Math.PI;
-    const a = E * (phone ? 1.0 : 0.92), b = E * (phone ? 0.3 : 0.58), g = 0;
-    const ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b), cg = Math.cos(g), sg = Math.sin(g);
-    // m = Rz(g) . Ry(b) . Rx(a): the axis rises and leans right, the face settles low and left, as on animejs.com
-    const r00 = cb, r01 = sb * sa, r02 = sb * ca, r10 = 0, r11 = ca, r12 = -sa, r20 = -sb, r21 = cb * sa, r22 = cb * ca;
-    m[0] = cg * r00 - sg * r10; m[1] = cg * r01 - sg * r11; m[2] = cg * r02 - sg * r12;
-    m[3] = sg * r00 + cg * r10; m[4] = sg * r01 + cg * r11; m[5] = sg * r02 + cg * r12;
-    m[6] = r20; m[7] = r21; m[8] = r22;
-    OX = e * (phone ? 0 : -0.2) * W; OY = E * (phone ? 0.16 : 0.24) * H; SC = 1 - E * (phone ? 0.22 : 0.34);
-    LEN = E * U.arc * k * (phone ? 4.6 : 3.1);
-  };
-  const P = [0, 0, 0];
-  const proj = (x, y, z) => {
-    const X = m[0] * x + m[1] * y + m[2] * z, Y = m[3] * x + m[4] * y + m[5] * z, Z = m[6] * x + m[7] * y + m[8] * z;
-    const f = (D / (D + Z)) * SC;
-    P[0] = cx + OX + X * f; P[1] = cy + OY + Y * f; P[2] = Z;
-    return P;
-  };
-  const circle = (rad, z, steps = 96) => {
-    ctx.beginPath();
-    for (let i = 0; i <= steps; i++) { const t = (i / steps) * TAU; proj(rad * Math.cos(t), rad * Math.sin(t), z); i ? ctx.lineTo(P[0], P[1]) : ctx.moveTo(P[0], P[1]); }
-    ctx.closePath();
-  };
-  const frontArc = (rad, z, steps = 48) => {
-    ctx.beginPath();
-    let on = false;
-    for (let i = 0; i <= steps; i++) {
-      const t = (i / steps) * TAU, c = Math.cos(t), s = Math.sin(t);
-      if (m[6] * c + m[7] * s > 0) { on = false; continue; }
-      proj(rad * c, rad * s, z); on ? ctx.lineTo(P[0], P[1]) : ctx.moveTo(P[0], P[1]); on = true;
-    }
-  };
-  const arc = (rad, t0, t1, steps = 28) => {
-    ctx.beginPath();
-    for (let i = 0; i <= steps; i++) { const t = t0 + ((t1 - t0) * i) / steps; proj(rad * Math.cos(t), rad * Math.sin(t), 0); i ? ctx.lineTo(P[0], P[1]) : ctx.moveTo(P[0], P[1]); }
-  };
-
-  // the barrel: one ring per entry, oldest furthest back. A refusal is a collar a little proud of the rest and edged
-  // in the accent, a hold a little sunk; each ring's grooves are its hash, so the turn shows the record
-  const drawBarrel = () => {
-    const n = lines.length;
-    if (!n || E < 0.003) return;
-    const rb = U.arc * k;
-    const step = LEN / n;
-    proj(0, 0, 0); const ax0 = P[0], ay0 = P[1];
-    proj(0, 0, LEN); let ux = P[0] - ax0, uy = P[1] - ay0;
-    const ul = Math.hypot(ux, uy) || 1; ux /= ul; uy /= ul;
-    let vx = -uy, vy = ux;
-    if (vx * -0.9 + vy * -0.3 < 0) { vx = -vx; vy = -vy; } // the light comes from the left
-    for (let i = 0; i < n; i++) {
-      const L = lines[i];
-      const z = step * (n - i);
-      const t = tone(L.decision);
-      const rr = rb * (t === 'deny' ? 1.035 : t === 'hold' ? 0.975 : 1);
-      proj(0, 0, z);
-      const px = P[0], py = P[1], rs = rr * (D / (D + P[2])) * SC;
-      const g = ctx.createLinearGradient(px + vx * rs, py + vy * rs, px - vx * rs, py - vy * rs);
-      g.addColorStop(0, C.deep); g.addColorStop(0.03, C.lit); g.addColorStop(0.08, C.lit); g.addColorStop(0.13, C.body);
-      g.addColorStop(0.3, C.body); g.addColorStop(0.33, C.sheen); g.addColorStop(0.36, C.body);
-      g.addColorStop(0.62, C.body); g.addColorStop(0.86, C.shade); g.addColorStop(1, C.deep);
-      circle(rr, z, 72);
-      ctx.fillStyle = g; ctx.fill();
-      ctx.lineWidth = 1; ctx.strokeStyle = C.deep; ctx.stroke();
-      if (t === 'deny' || L.broken) { frontArc(rr, z); ctx.strokeStyle = C.deny; ctx.lineWidth = L.broken ? 2 : 1.2; ctx.globalAlpha = L.broken ? 1 : 0.32; ctx.stroke(); ctx.globalAlpha = 1; ctx.lineWidth = 1; }
-      // grooves on an allowed entry only, so refusals read as collars and holds as plain bands: 64, one per hex digit
-      // of the entry's hash, each as long as its digit, on the side the camera sees
-      if (t !== 'ink' && t !== 'allow') continue;
-      ctx.beginPath();
-      const deep = step * 0.9;
-      for (let j = 0; j < 64; j++) {
-        const phi = (j / 64) * TAU + PSI;
-        const c = Math.cos(phi), s = Math.sin(phi);
-        if (m[6] * c + m[7] * s > -0.04) continue;
-        const dlen = deep * (0.3 + 0.7 * (parseInt(L.hash[j], 16) / 15));
-        proj(rr * c, rr * s, z); ctx.moveTo(P[0], P[1]);
-        proj(rr * c, rr * s, z - dlen); ctx.lineTo(P[0], P[1]);
-      }
-      ctx.strokeStyle = C.deep; ctx.globalAlpha = 1; ctx.lineWidth = 1.2;
-      ctx.stroke();
-      ctx.globalAlpha = 1;
-    }
-  };
-
-  const drawFace = () => {
-    const u = k;
-    // the plate keeps the barrel behind the face
-    ctx.globalAlpha = intro.plate;
-    circle(U.plate * u, 0); ctx.fillStyle = C.plate; ctx.fill();
-    circle(U.disc * u, 0); ctx.globalAlpha = 0.45 * intro.plate; ctx.fillStyle = C.disc; ctx.fill();
-    ctx.globalAlpha = intro.plate; ctx.lineWidth = 1; ctx.strokeStyle = C.rule; ctx.stroke();
-    ctx.globalAlpha = 1;
-    // ticks: the 256 bits of the newest hash
-    ctx.beginPath();
+  const tickMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0x8f9bb0, metalness: 1, roughness: 0.32 }), 256);
+  spin.add(tickMesh);
+  const o = new THREE.Object3D();
+  const placeTicks = () => {
     for (let i = 0; i < 256; i++) {
-      const t = TOP + (i / 256) * TAU, c = Math.cos(t), s = Math.sin(t);
-      const r0 = U.tick * u, r1 = (U.tick + 1.2 + 4.6 * ticks[i].v) * u;
-      proj(r0 * c, r0 * s, 0); ctx.moveTo(P[0], P[1]);
-      proj(r1 * c, r1 * s, 0); ctx.lineTo(P[0], P[1]);
+      const t = -(TOP + (i / 256) * TAU), len = 1.2 + 4.6 * ticks[i].v;
+      o.position.set((S.tickIn + len / 2) * Math.cos(t), (S.tickIn + len / 2) * Math.sin(t), 0.35);
+      o.rotation.set(0, 0, t); o.scale.set(len, 0.46, 0.7); o.updateMatrix();
+      tickMesh.setMatrixAt(i, o.matrix);
     }
-    ctx.strokeStyle = C.dim; ctx.globalAlpha = 0.55 * intro.a; ctx.lineWidth = Math.max(1, 0.42 * u); ctx.stroke(); ctx.globalAlpha = 1;
-    // the eight rules, each drawn in from its start as the page arrives, and each flaring when it decides a request
-    ctx.lineCap = 'butt';
-    for (let i = 0; i < RULES.length; i++) {
-      const [t0, t1] = arcSpan(i);
-      const reach = clamp01(intro.a * 1.6 - i * 0.075);
-      if (reach <= 0) continue;
-      const f = segs[i].flare;
-      arc(U.arc * u, t0, t0 + (t1 - t0) * reach);
-      ctx.strokeStyle = C.arcs[i];
-      ctx.lineWidth = (1.35 + 0.9 * f) * u;
-      ctx.shadowColor = C.arcs[i]; ctx.shadowBlur = (9 + 26 * f) * (u > 1.5 ? 1.4 : 1);
-      ctx.stroke();
+    tickMesh.instanceMatrix.needsUpdate = true;
+  };
+
+  // requests in flight: beads of light on the face, with fading tails
+  const MAXM = 48;
+  const beads = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 12, 8),
+    new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }), MAXM * TRAIL);
+  beads.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  beads.frustumCulled = false;
+  spin.add(beads);
+  // each request's head is a solid bead in its tone: added light washes to white over bright steel, so only the tail glows
+  const heads = new THREE.InstancedMesh(beads.geometry, new THREE.MeshBasicMaterial({ toneMapped: false }), MAXM);
+  heads.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  heads.frustumCulled = false;
+  spin.add(heads);
+  const bc = new THREE.Color(), c2 = new THREE.Color();
+
+  // the barrel: the record's entries from newest (at the bezel) to oldest. A run of allowed entries is one knurled
+  // grip, a run of holds one sunk band, and a run of refusals one proud collar carrying an accent inlay per refusal,
+  // so the barrel reads as sections of a machined body, rebuilt when the record changes
+  const barrel = new THREE.Mesh(new THREE.BufferGeometry(), M);
+  spin.add(barrel);
+  let barrelDirty = true, builtAt = 0;
+  const lines = []; // one per signed entry, index = seq - 1
+  const buildBarrel = () => {
+    const n = lines.length, R = S.barrel;
+    const kind = (i) => (lines[i].broken ? 'deny' : tone(lines[i].decision) === 'allow' ? 'ink' : tone(lines[i].decision));
+    // allowed work is the long knurled grip, a refusal a narrow collar, so the body reads as a lens barrel, not a coin stack
+    const WEIGHT = { ink: 1.5, hold: 1, deny: 0.6 };
+    let total = 0;
+    for (let i = 0; i < n; i++) total += WEIGHT[kind(i)];
+    const unit = S.len / Math.max(1, total), c = Math.min(1, unit * 0.12);
+    const pts = [];
+    let z = S.back;
+    for (let i = n - 1; i >= 0;) {
+      const t = kind(i);
+      let j = i;
+      while (j > 0 && kind(j - 1) === t) j--;
+      const k = i - j + 1, zb = z - unit * WEIGHT[t] * k;
+      if (t === 'deny') {
+        const seg = (z - zb) / k;
+        pts.push([R + 1.8, z, CHAMFER, 1], [R + 3, z - c, BODY, 1]);
+        for (let m = 0; m < k; m++) pts.push([R + 3, z - seg * (m + 0.38), INLAY, 1], [R + 3, z - seg * (m + 0.62), BODY, 1]);
+        pts.push([R + 3, zb + c, CHAMFER, 1], [R + 1.8, zb, BODY, 1]);
+      } else if (t === 'hold') {
+        pts.push([R - 4, z, BODY, 0.5], [R - 4, zb, BODY, 0.5]);
+      } else {
+        const cc = Math.min(1.4, (zb - z) * -0.08);
+        pts.push([R - 1.6, z, CHAMFER, 1], [R, z - cc, KNURL, 1], [R, zb + cc, CHAMFER, 1], [R - 1.6, zb, BODY, 1]);
+      }
+      z = zb; i = j - 1;
     }
-    ctx.shadowBlur = 0;
-    // the notch at twelve o'clock: a request no rule names is refused here
-    const nf = segs[RULES.length].flare;
-    proj(0, -(U.arc - 5) * u, 0); const nx = P[0], ny = P[1];
-    proj(0, -(U.arc + 5 + 4 * nf) * u, 0);
-    ctx.beginPath(); ctx.moveTo(nx, ny); ctx.lineTo(P[0], P[1]);
-    ctx.strokeStyle = C.deny; ctx.globalAlpha = (0.45 + 0.55 * nf) * intro.a; ctx.lineWidth = (0.7 + nf) * u;
-    ctx.shadowColor = C.deny; ctx.shadowBlur = 10 * nf; ctx.stroke(); ctx.shadowBlur = 0; ctx.globalAlpha = 1;
-    // the record: one line per signed entry
-    ctx.lineWidth = Math.max(1, 1.1 * u);
+    pts.push([R - 6, z, BODY, 0.6], [0, z, BODY, 0.6]);
+    // the creases under a proud collar or a bezel take less light
+    for (let k = 0; k < pts.length - 1; k++) if (Math.abs(pts[k][1] - pts[k + 1][1]) < 1e-6 && pts[k + 1][0] - pts[k][0] > 2) pts[k][3] = 0.4;
+    for (let k = 1; k < pts.length; k++) if (Math.abs(pts[k][1] - pts[k - 1][1]) < 1e-6 && pts[k - 1][0] - pts[k][0] > 2) pts[k][3] = 0.4;
+    barrel.geometry.dispose();
+    barrel.geometry = revolve([[S.barrel + 1, S.back, BODY, 0.45], ...pts], 96, 2.2);
+    barrelDirty = false; builtAt = performance.now();
+  };
+
+  // the record, drawn into the well floor's texture
+  const scan = { at: -1, broken: -1 };
+  const drawRecord = () => {
+    const R = rec.width / 2, sc = R / S.well;
+    rc.setTransform(1, 0, 0, 1, 0, 0);
+    rc.clearRect(0, 0, rec.width, rec.height);
+    rc.setTransform(sc, 0, 0, sc, R, R);
+    rc.lineWidth = 0.85;
     for (let i = 0; i < lines.length; i++) {
       const L = lines[i];
       if (L.g <= 0) continue;
-      const y = L.y * u;
-      ctx.beginPath();
-      for (const [a, b] of L.dashes) { proj(a * L.g * u, y, 0); ctx.moveTo(P[0], P[1]); proj(b * L.g * u, y, 0); ctx.lineTo(P[0], P[1]); }
-      const lit = scan.at >= i ? 0.25 : 0;
-      ctx.strokeStyle = L.broken || scan.broken === i ? C.deny : lineColour(L.decision);
-      ctx.globalAlpha = Math.min(1, (tone(L.decision) === 'ink' ? 0.5 : 0.92) + lit + L.flash);
-      ctx.stroke();
+      const t = tone(L.decision), lit = scan.at >= i ? 0.3 : 0;
+      rc.beginPath();
+      for (const [a, b] of L.dashes) { rc.moveTo(a * L.g, L.y); rc.lineTo(b * L.g, L.y); }
+      rc.strokeStyle = L.broken || scan.broken === i ? C.deny : C[t] || C.ink;
+      rc.globalAlpha = Math.min(1, (t === 'deny' ? 0.5 : t === 'hold' ? 0.45 : 0.8) + lit + L.flash);
+      rc.stroke();
     }
-    ctx.globalAlpha = 1;
+    rc.globalAlpha = 1;
+    recTex.needsUpdate = true;
+  };
+  let recDirty = true;
+
+  // geometry on the page: the poster is laid out by the stylesheet, and the camera puts the ring exactly over it
+  let W = 0, H = 0, k = 1, phone = false, sL = 0, sT = 0, sW = 0;
+  const fit = () => {
+    const box = pin.getBoundingClientRect(), st = stage.getBoundingClientRect(), s = still.getBoundingClientRect();
+    W = box.width; H = box.height; phone = W < 700;
+    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+    renderer.setSize(W, H, false);
+    sL = s.left - st.left; sT = s.top - st.top; sW = s.width;
+    const cx = sL + sW / 2, cy = sT + s.height / 2;
+    k = sW / (2 * U.view);
+    const D = (H / 2) / (k * Math.tan((FOV / 2) * Math.PI / 180));
+    camera.aspect = W / H; camera.position.set(0, 0, D); camera.near = D * 0.25; camera.far = D * 4;
+    camera.setViewOffset(W, H, W / 2 - cx, H / 2 - cy, W, H);
+    camera.updateProjectionMatrix();
   };
 
-  const drawMarks = (fade) => {
-    if (fade <= 0) return;
-    for (const mk of marks) {
-      ctx.fillStyle = mk.state === 'deny' ? C.deny : mk.state === 'hold' ? C.hold : C.ink;
-      for (let j = 0; j < TRAIL; j++) {
-        const s = mk.s - j * STEP * mk.tail;
-        if (s < 0) break;
-        const [x, y] = spiral(mk.ang, mk.row, s);
-        proj(x * k, y * k, 0);
-        ctx.globalAlpha = mk.alpha * fade * (1 - j / (TRAIL + 1));
-        ctx.beginPath(); ctx.arc(P[0], P[1], Math.max(0.9, dot(j) * k * SC), 0, TAU); ctx.fill();
-      }
-    }
-    ctx.globalAlpha = 1;
+  // the pose: tilt, recede and extrude from the first pixel of scroll, turn all the way, then leave to the side, below
+  // the chapter pill, before the console arrives
+  const view = { p: 0 };
+  let E = 0;
+  const pose = (p) => {
+    E = smooth(p / 0.55);
+    const X = smooth((p - 0.84) / 0.16);
+    rig.rotation.set(lerp(REST.rx, phone ? 1.02 : 0.98, E), lerp(REST.ry, phone ? -0.28 : -0.56, E) - X * 0.5, 0);
+    spin.rotation.z = p * 1.5 * Math.PI;
+    rig.position.set(lerp(0, phone ? 8 : -95, E) + X * (W / k) * 1.5, lerp(0, phone ? -50 : -100, E), lerp(0, phone ? -150 : -250, E));
+    barrel.scale.z = lerp(0.012, 1, E);
+    barrel.visible = E > 0.0005;
   };
 
-  const frame = () => {
-    pose(view.p);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, W, H);
-    drawBarrel();
-    drawFace();
-    drawMarks(1 - clamp01(view.p / 0.04));
-    tags.style.opacity = String(1 - clamp01(view.p / 0.03));
+  // the labels: an HTML list over the ring, placed by projecting each rule's place on the rail
+  const tags = labelList ? [...labelList.querySelectorAll('li')] : [];
+  const v3 = new THREE.Vector3();
+  const anchor = (i, rad) => {
+    const t = -(i < RULES.length ? TOP + (i + 0.5) * (TAU / RULES.length) : TOP);
+    v3.set(rad * Math.cos(t), rad * Math.sin(t), S.seat + S.tube);
+    spin.localToWorld(v3); v3.project(camera);
+    return [(v3.x + 1) / 2 * W, (1 - v3.y) / 2 * H];
   };
-
-  // the rule names, in an SVG over the canvas, shown for a moment where a rule decides
-  const tagEls = [...RULES.map((r) => r.id), 'default-deny'].map((id, i) => {
-    const t = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-    t.textContent = id;
-    t.setAttribute('class', `tag tag-${i < RULES.length ? tone(RULES[i].decision) : 'deny'}`);
-    tags.append(t);
-    return { el: t, anim: null };
-  });
-  function placeTags() {
-    tagEls.forEach((t, i) => {
-      const ang = i < RULES.length ? TOP + (i + 0.5) * SEG : TOP;
-      const rad = (U.arc + 13) * k, x = cx + rad * Math.cos(ang), y = cy + rad * Math.sin(ang);
-      const c = Math.cos(ang);
-      t.el.setAttribute('x', x.toFixed(1)); t.el.setAttribute('y', (y + (i === RULES.length ? -6 : 4)).toFixed(1));
-      t.el.setAttribute('text-anchor', c > 0.3 ? 'start' : c < -0.3 ? 'end' : 'middle');
+  const placeLabels = (fade) => {
+    if (!labelList) return;
+    const st = stage.getBoundingClientRect();
+    const shift = Math.min(Math.max(-st.top, 0), Math.max(0, st.height - H));
+    labelList.style.translate = `-50% calc(-50% + ${shift.toFixed(1)}px)`;
+    labelList.style.opacity = String(fade);
+    labelList.style.visibility = fade < 0.02 ? 'hidden' : 'visible';
+    if (fade < 0.02) return;
+    tags.forEach((li, i) => {
+      const [x, y] = anchor(i, phone ? 113 : 116);
+      li.style.left = `${(x - sL).toFixed(1)}px`; li.style.top = `${(y - sT).toFixed(1)}px`;
     });
-  }
-  const showTag = (i) => {
-    const t = tagEls[i];
-    t.anim?.pause();
-    t.anim = animate(t.el, { opacity: [{ to: 1, duration: 160 }, { to: 1, duration: 1300 }, { to: 0, duration: 600 }], ease: 'outQuad' });
   };
 
-  // the readout beside the doors: the newest entry, its answer, the rule that gave it and the start of its hash
+  // the readout beside the dock: the newest entry, its answer, the rule that gave it and the start of its hash
   const ro = Object.fromEntries(['seq', 'answer', 'rule', 'hash'].map((n) => [n, readout?.querySelector(`[data-ro-${n}]`)]));
   const say = (e) => {
     if (!ro.seq) return;
@@ -255,8 +319,8 @@ export function mountRing(stage, gate) {
     ro.hash.textContent = e.hash.slice(0, 16);
   };
 
-  // a new entry, from the ring or from the console below: its line grows from the centre, the stack re-centres,
-  // and the ticks re-set to its hash, rippling out from the rule that decided it
+  // a new entry, from the ring or from the console: its line grows from the centre, the record re-centres, the dial
+  // re-sets to its hash, rippling out from the rule that decided it, and the barrel gains a band
   const addLine = (e) => {
     const L = { seq: e.seq, hash: e.hash, decision: e.decision, y: 0, g: 0, flash: 0.4, broken: false, dashes: [] };
     lines.push(L);
@@ -271,47 +335,52 @@ export function mountRing(stage, gate) {
     const b = bitsOf(e.hash);
     const from = Math.round((((angleOf(e.rule) - TOP) % TAU + TAU) % TAU) / TAU * 256) % 256;
     animate(ticks, { v: (_, i) => b[i], duration: 360, ease: 'outQuad', delay: stagger(1.1, { from }) });
+    barrelDirty = true;
     say(e);
   };
-  const clearAll = () => {
-    for (const mk of marks) mk.anim?.pause();
-    marks.length = 0; lines.length = 0; scan.at = -1; scan.broken = -1;
-    animate(ticks, { v: 0, duration: 400, ease: 'outQuad' });
-  };
 
-  // the feed: the gate's own eight requests in their order, cycling, decided and signed on arrival
-  let next = 0, flying = 0, locked = false, visible = true, volleyDone = false;
+  // the feed: the gate's own requests in their order, cycling, decided and signed on arrival
+  const marks = [];
+  let next = 0, flying = 0, locked = false, visible = true, volleyDone = false, paused = false;
   const drop = (mk) => { const i = marks.indexOf(mk); if (i >= 0) marks.splice(i, 1); };
-  const launch = (delay = 0) => {
-    const req = REQUESTS[next++ % REQUESTS.length];
+  // a refusal stays lodged at its rule until three newer refusals have joined it
+  const lodge = (mk) => {
+    const lodged = marks.filter((m) => m.lodged);
+    mk.lodged = true;
+    if (lodged.length >= 3) { const old = lodged[0]; old.lodged = false; old.anim = animate(old, { alpha: 0, duration: 900, ease: 'inQuad', onComplete: () => drop(old) }); }
+  };
+  const launch = (delay = 0, req = REQUESTS[next++ % REQUESTS.length]) => {
     const v = decide(req);
     const ri = ruleAt(v.rule);
-    const mk = { ang: angleOf(v.rule), row: 0, s: 0, tail: 1, alpha: 1, state: 'ink' };
+    const mk = { ang: angleOf(v.rule), row: 0, s: 0, tail: 1, alpha: 1, state: 'ink', lodged: false };
     marks.push(mk); flying++;
     mk.anim = animate(mk, { s: 1, duration: 1500, delay, ease: 'inOutSine', onComplete: async () => {
-      const e = await gate.ask(req, gate.entries.length > 0);
+      const e = await gate.ask(req);
       flying--;
       const tn = tone(v.decision);
-      animate(segs[ri < 0 ? RULES.length : ri], { flare: [1, 0], duration: 1300, ease: 'outExpo' });
-      if (!phone) showTag(ri < 0 ? RULES.length : ri);
-      if (tn === 'ink' || tn === 'allow') {
+      animate(segs[ri < 0 ? RULES.length : ri], { flare: [1, 0], duration: 1400, ease: 'outExpo' });
+      if (tn === 'deny') {
+        mk.state = 'deny';
+        lodge(mk);
+        mk.anim = animate(mk, { tail: 0.3, duration: 700, ease: 'outQuad' });
+      } else if (tn === 'hold') {
+        mk.state = 'hold';
+        mk.anim = animate(mk, { alpha: 0, duration: 800, delay: 2500, ease: 'inQuad', onComplete: () => drop(mk) });
+      } else {
         mk.row = rowY(e.seq - 1, lines.length);
         mk.anim = animate(mk, { s: 2, duration: 650, ease: 'inQuad', onComplete: () => { mk.alpha = 0; drop(mk); } });
-      } else {
-        mk.state = tn;
-        mk.anim = animate(mk, { alpha: 0, duration: 800, delay: tn === 'hold' ? 1500 : 1100, ease: 'inQuad', onComplete: () => drop(mk) });
       }
     } });
   };
-  const room = () => !locked && gate.entries.length + flying < CAP;
+  const roomLeft = (extra = 0) => !locked && gate.entries.length + flying < CAP + extra;
   const volley = () => {
     volleyDone = true;
     const n = Math.min(16, CAP - gate.entries.length - flying);
     for (let i = 0; i < n; i++) launch(300 + i * 170);
   };
 
-  // with the record full, the gate keeps checking it: a real verification walks the stack top to bottom, and stops
-  // on the entry that breaks, if the reader rewrote one below
+  // with the record full, the gate keeps checking it: a real verification walks the record top to bottom, and stops
+  // on the entry that breaks, if the reader rewrote one
   let sweeping = false;
   const verifySweep = async () => {
     if (sweeping || !lines.length) return;
@@ -326,24 +395,96 @@ export function mountRing(stage, gate) {
   };
 
   createTimer({ duration: 1500, loop: true, onLoop: () => {
-    if (!visible || document.hidden || view.p > 0.005) return;
+    if (paused || !visible || document.hidden || view.p > 0.005) return;
     if (!volleyDone) return volley();
-    if (room()) return launch();
+    if (roomLeft()) return launch();
     if (!flying) verifySweep();
   } });
 
   gate.on((type, d) => {
     if (type === 'entry') addLine(d);
-    if (type === 'tamper') { locked = true; const L = lines[d.seq - 1]; if (L) L.broken = true; }
+    if (type === 'tamper') { locked = true; const L = lines[d.seq - 1]; if (L) L.broken = true; barrelDirty = true; }
     if (type === 'check' && d) { const L = lines[d.seq - 1]; if (L) animate(L, { flash: [0.6, 0], duration: 1200 }); }
-    if (type === 'reset') { clearAll(); locked = false; volleyDone = false; next = 0; }
+    if (type === 'reset') {
+      for (const mk of marks) mk.anim?.pause();
+      marks.length = 0; lines.length = 0; scan.at = -1; scan.broken = -1;
+      animate(ticks, { v: 0, duration: 400, ease: 'outQuad' });
+      locked = false; volleyDone = false; next = 0; barrelDirty = true;
+    }
   });
+
+  // each label is a button: hovering or focusing it lights its arc, pressing it sends a request that rule answers
+  tags.forEach((li, i) => {
+    const span = li.querySelector('.rule-tag');
+    if (!span) return;
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = span.className; b.append(...span.childNodes);
+    span.replaceWith(b);
+    const on = (to) => () => animate(segs[i], { hover: to, duration: to ? 160 : 420, ease: 'outQuad' });
+    b.addEventListener('pointerenter', on(1)); b.addEventListener('pointerleave', on(0));
+    b.addEventListener('focus', on(1)); b.addEventListener('blur', on(0));
+    b.addEventListener('click', () => { if (view.p <= 0.005 && roomLeft(32)) launch(0, requestFor(i < RULES.length ? RULES[i].id : 'default-deny')); });
+  });
+
+  // one frame: pose, the dial, the beads, the lights on the rail, the labels
+  const frame = () => {
+    const st = stage.getBoundingClientRect(), pr = clamp01(-st.top / Math.max(1, st.height - H));
+    if ((pr === 1 || pr === 0) && Math.abs(pr - view.p) > 0.001) tl.seek(pr * 1000);
+    pose(view.p);
+    if (barrelDirty && (E > 0.0005 || performance.now() - builtAt > 1200)) buildBarrel();
+    if (recDirty || scan.at >= 0 || lines.some((L) => L.g < 1 || L.flash > 0.001)) { drawRecord(); recDirty = false; }
+    placeTicks();
+    let best = -1, bestF = 0;
+    segs.forEach((sg, i) => {
+      const m = arcs[i].material, t = TONE[ruleTone(i)], f = sg.flare;
+      m.emissive.copy(t).multiplyScalar(f * 2.4 + sg.hover * 1.1).add(bc.copy(TONE.ink).multiplyScalar(sg.glow * 0.7));
+      if (f > bestF) { bestF = f; best = i; }
+    });
+    if (best >= 0) {
+      const t = -(best < RULES.length ? TOP + (best + 0.5) * (TAU / RULES.length) : TOP);
+      spill.position.set((S.rail - 6) * Math.cos(t), (S.rail - 6) * Math.sin(t), 12);
+      spill.color.copy(TONE[ruleTone(best)]);
+    }
+    spill.intensity = bestF * 5200;
+    const fade = 1 - clamp01(view.p / 0.04);
+    let n = 0, h = 0;
+    if (fade > 0) for (const mk of marks) {
+      bc.copy(mk.state === 'deny' ? TONE.deny : mk.state === 'hold' ? TONE.hold : TONE.ink);
+      for (let j = 0; j < TRAIL && n < MAXM * TRAIL; j++) {
+        const s = mk.s - j * STEP * mk.tail;
+        if (s < 0) break;
+        const [x, y] = spiral(mk.ang, mk.row, s);
+        const z = s <= 1 ? S.seat + S.tube * 2 + 1 : lerp(S.seat + S.tube * 2 + 1, S.floor + 1, Math.min(1, (s - 1) * 1.4));
+        o.position.set(x, -y, z); o.rotation.set(0, 0, 0);
+        if (j === 0) {
+          // the head fades by shrinking, so it keeps its true tone to the end
+          if (h >= MAXM) continue;
+          o.scale.setScalar((mk.lodged ? 2.4 : 1.6) * mk.alpha * fade); o.updateMatrix();
+          heads.setMatrixAt(h, o.matrix);
+          heads.setColorAt(h++, bc);
+          continue;
+        }
+        o.scale.setScalar(Math.max(0.35, 1.45 - j * 0.055)); o.updateMatrix();
+        beads.setMatrixAt(n, o.matrix);
+        // a lodged trail is packed short, and added light stacked at full strength sums to white, so it dims
+        beads.setColorAt(n++, c2.copy(bc).multiplyScalar(mk.alpha * fade * (1 - j / (TRAIL + 1)) ** 1.6 * (mk.lodged ? 0.4 : 0.8)));
+      }
+    }
+    beads.count = n;
+    heads.count = h;
+    for (const m of [beads, heads]) {
+      m.instanceMatrix.needsUpdate = true;
+      if (m.instanceColor) m.instanceColor.needsUpdate = true;
+    }
+    placeLabels(1 - smooth(view.p / 0.08));
+    renderer.render(scene, camera);
+  };
 
   // the scroll owns the pose: one timeline, synced to the stage, so every frame of it reverses exactly
   const tl = createTimeline({ defaults: { ease: 'linear' }, autoplay: onScroll({ target: stage, enter: 'top top', leave: 'bottom bottom', sync: true }) });
   tl.add(view, { p: [0, 1], duration: 1000 }, 0);
-  if (copy) tl.add(copy, { opacity: [1, 0], translateY: ['0vh', '-6vh'], duration: 150 }, 0);
-  if (readout) tl.add(readout, { opacity: [1, 0], duration: 90 }, 0);
+  if (copy) tl.add(copy, { opacity: [1, 0], translateY: ['0vh', '-4vh'], duration: 60 }, 0);
+  if (readout) tl.add(readout, { opacity: [1, 0], duration: 60 }, 0);
   // a request still in flight when the reader scrolls lands at once, so the barrel holds a fixed record while it turns
   addEventListener('scroll', () => { if (view.p > 0.005) for (const mk of marks) if (mk.s < 1) mk.anim?.complete(); }, { passive: true });
 
@@ -351,11 +492,31 @@ export function mountRing(stage, gate) {
   new IntersectionObserver(([e]) => { visible = e.isIntersecting; visible ? loop.resume() : loop.pause(); }).observe(stage);
   addEventListener('resize', fit);
   fit();
-  stage.dataset.live = 'true';
-  // arrival: the rules draw in around the ring, the plate comes up, then the first requests arrive
-  animate(intro, { a: [0, 1], duration: 1400, ease: 'outQuart' });
-  animate(intro, { plate: [0, 1], duration: 700, ease: 'outQuad' });
   for (const e of gate.entries) addLine(e);
+  buildBarrel();
+  frame();
+  stage.dataset.live = 'true';
+  // arrival: a light runs once round the rail, then the first requests arrive
+  animate(segs, { glow: [{ to: 1, duration: 260 }, { to: 0, duration: 900 }], delay: stagger(80), ease: 'outQuad' });
   volley();
-  return { view };
+
+  // the GPU's share is handed back when the page goes
+  addEventListener('pagehide', () => {
+    loop.pause();
+    scene.traverse((n) => { if (n.geometry) n.geometry.dispose(); });
+    for (const m of [...M, floor.material, tickMesh.material, beads.material, heads.material, ...arcs.map((a) => a.material)]) m.dispose();
+    for (const t of [knurl, recTex, env]) t.dispose();
+    pmrem.dispose(); room.dispose?.(); renderer.dispose();
+  }, { once: true });
+
+  // review hooks: the resting frame as a poster, and where each label sits over it, as shares of the poster's box
+  const poster = (type = 'image/webp', q = 0.92) => {
+    frame();
+    const d = renderer.getPixelRatio(), out = document.createElement('canvas');
+    out.width = Math.round(sW * d); out.height = Math.round(sW * d);
+    out.getContext('2d').drawImage(canvas, sL * d, sT * d, sW * d, sW * d, 0, 0, out.width, out.height);
+    return out.toDataURL(type, q);
+  };
+  const anchors = () => tags.map((_, i) => { const [x, y] = anchor(i, 116); return [((x - sL) / sW) * 100, ((y - sT) / sW) * 100]; });
+  return { view, poster, anchors, pause: (v = true) => { paused = v; }, busy: () => flying + marks.filter((m) => !m.lodged).length };
 }

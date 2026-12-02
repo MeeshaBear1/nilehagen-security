@@ -68,7 +68,7 @@ export async function mountGate(root, { opening = true } = {}) {
       el('td', { class: 'mono dyn', title: e.sig, 'data-text': short(e.sig) }),
     );
     const pick = el('button', { type: 'button', class: 'row-pick', 'aria-label': `Show the hash of entry ${e.seq}` }, String(e.seq));
-    pick.addEventListener('click', () => showReceipt(e));
+    pick.addEventListener('click', () => { showReceipt(e); setActive(e.seq); });
     tr.firstChild.append(pick);
     const cell = el('td');
     const flip = e.decision === 'allow' || e.decision === 'approved' ? 'deny' : 'allow';
@@ -84,7 +84,15 @@ export async function mountGate(root, { opening = true } = {}) {
     tr.append(cell);
     return tr;
   }
-  function renderRecord() { body.replaceChildren(...ledger.entries.map(row)); }
+  function renderRecord() { body.replaceChildren(...ledger.entries.map(row)); if (active) setActive(active); }
+  let active = 0;
+  function setActive(seq, key) {
+    active = seq;
+    body.querySelectorAll('tr[data-active]').forEach((tr) => delete tr.dataset.active);
+    const tr = $(body, `tr[data-seq="${seq}"]`);
+    if (tr) { tr.dataset.active = 'true'; wrap.scrollTop = Math.max(0, tr.offsetTop - wrap.clientHeight + tr.offsetHeight * 2); }
+    if (key !== undefined) list.querySelectorAll('button').forEach((b) => b.toggleAttribute('data-active', b.dataset.key === key));
+  }
   // a new entry joins the end of the table, and the table scrolls inside its own frame to show it
   function addRow(e) {
     const tr = row(e);
@@ -146,13 +154,14 @@ export async function mountGate(root, { opening = true } = {}) {
     }
   }
 
-  // quiet: signed into the record and drawn on the ring, without replacing the verdict the reader is looking at
-  async function ask(request, quiet = false) {
+  // a request from the console or from the ring: signed into the record, and the inspector follows it
+  async function ask(request) {
     const v = decide(request);
     const entry = await ledger.append(request, v);
     addRow(entry);
     emit('entry', entry);
-    if (!quiet) showVerdict(request, v, entry);
+    showVerdict(request, v, entry);
+    setActive(entry.seq, request.key || '');
     return entry;
   }
 
@@ -194,7 +203,8 @@ export async function mountGate(root, { opening = true } = {}) {
       return say(`Every link holds: ${ledger.entries.length} entries, signed with ${signer.alg} in this browser.`, 'ok');
     }
     const tr = $(body, `tr[data-seq="${broken.seq}"]`);
-    if (tr) { tr.dataset.broken = 'true'; tr.scrollIntoView({ block: 'nearest' }); }
+    if (tr) tr.dataset.broken = 'true';
+    setActive(broken.seq);
     const bad = ledger.entries.find((x) => x.seq === broken.seq);
     if (bad) showReceipt(bad);
     say(`Broken at entry ${broken.seq}: ${broken.reason}.`, 'fail');
@@ -221,17 +231,22 @@ export async function mountGate(root, { opening = true } = {}) {
     renderRecord();
     verdict.replaceChildren();
     receipt.replaceChildren();
+    active = 0;
+    list.querySelectorAll('button').forEach((b) => b.removeAttribute('data-active'));
     emit('reset');
     say('A new signing key was made in this browser, and the record is empty.');
   });
 
   body.replaceChildren();
+  verdict.replaceChildren();
+  receipt.replaceChildren();
   root.dataset.live = 'true';
   const gate = {
     get entries() { return ledger.entries; },
     ask,
     verify: () => ledger.verify(),
     on: (fn) => listeners.add(fn),
+    open: () => ask(REQUESTS[0]),
   };
   // The console opens on a refusal, signed, so the claim is visible before any click.
   if (opening) await ask(REQUESTS[0]);
