@@ -81,7 +81,7 @@ export async function makeSigner() {
 }
 
 export class Ledger {
-  constructor(signer) { this.signer = signer; this.entries = []; this.tail = Promise.resolve(); }
+  constructor(signer) { this.signer = signer; this.entries = []; this.tail = Promise.resolve(); this.original = new Map(); }
 
   // Appends are serialised so two quick clicks can never share a parent.
   append(request, verdict, at = new Date().toISOString()) {
@@ -121,12 +121,31 @@ export class Ledger {
     return this.append(request, { decision: approved ? 'approved' : 'rejected', rule: 'a-person-signed' }, at);
   }
 
-  // The reader's tamper: change one field of one past entry, leaving its hash and signature as they were.
+  // The reader's tamper: change one field of one past entry, leaving its hash and signature as they were. The first
+  // change to an entry keeps a copy of it as it was signed, so restore() can put it back.
   tamper(seq, field, value) {
     const e = this.entries.find((x) => x.seq === seq);
-    if (e) e[field] = value;
+    if (!e) return null;
+    if (!this.original.has(seq)) this.original.set(seq, { ...e });
+    e[field] = value;
     return e;
   }
+
+  // Puts a rewritten entry back exactly as it was signed. False when the entry was never rewritten.
+  restore(seq) {
+    const was = this.original.get(seq), e = this.entries.find((x) => x.seq === seq);
+    if (!was || !e) return false;
+    for (const k of Object.keys(e)) if (!(k in was)) delete e[k];
+    Object.assign(e, was);
+    this.original.delete(seq);
+    return true;
+  }
+
+  // The entry as it was signed: the kept copy of a rewritten entry, or the entry itself.
+  signedAs(seq) { return this.original.get(seq) || this.entries.find((x) => x.seq === seq) || null; }
+
+  // The public half of this record's key, as a JWK. The private half cannot be exported.
+  publicKey() { return subtle.exportKey('jwk', this.signer.keys.publicKey); }
 
   // The record a reviewer takes away: every entry and the public key, nothing secret.
   async export() {
@@ -187,8 +206,21 @@ if (isMain && process.argv.includes('--check')) {
   rehashed.entries[2] = { ...b3, hash: await sha256(canonical(b3)), sig: rehashed.entries[2].sig };
   const sigCaught = await verifyRecord(rehashed);
   if (!sigCaught || sigCaught.seq !== 3 || !/signature/.test(sigCaught.reason)) fail('a re-hashed forgery must fail on its signature');
+  const signed3 = JSON.stringify(L.entries[2]);
   L.tamper(3, 'decision', 'allow');
   const broken = await L.verify();
   if (!broken || broken.seq !== 3) fail('tamper at 3 must break at 3');
-  console.log(`PASS ${REQUESTS.length} requests, ${RULES.length} rules + default deny, ${signer.alg}, hold resolved as entry ${answer.seq}, offline verify, re-hashed forgery caught on its signature, tamper caught at seq ${broken.seq}: ${broken.reason}`);
+  if (L.signedAs(3).decision !== 'hold' || L.entries[2].decision !== 'allow') fail('the inspector must see the entry as signed beside the entry as it reads now');
+  // the round trip: apply, change again, revert, and the original comes back byte for byte (CODE.md rule 3)
+  L.tamper(3, 'decision', 'deny');
+  if (L.signedAs(3).decision !== 'hold') fail('a second rewrite must keep the copy from the first, which is the signed one');
+  if (!L.restore(3)) fail('a rewritten entry must restore');
+  if (JSON.stringify(L.entries[2]) !== signed3) fail('restore must put back the entry exactly as it was signed');
+  if (await L.verify()) fail('a restored record must verify again');
+  if (L.restore(3)) fail('restoring an entry that was never rewritten must do nothing');
+  const control = new Ledger(signer); control.entries = L.entries.map((e) => ({ ...e })); control.entries[2].decision = 'allow';
+  if (!(await control.verify())) fail('the control, a rewrite with no restore, was not caught');
+  const jwk = await L.publicKey();
+  if (!jwk.x || 'd' in jwk) fail('the inspector shows the public key and never the private half');
+  console.log(`PASS ${REQUESTS.length} requests, ${RULES.length} rules + default deny, ${signer.alg}, hold resolved as entry ${answer.seq}, offline verify, re-hashed forgery caught on its signature, tamper caught at seq ${broken.seq}: ${broken.reason}; rewrite, rewrite again and restore round-trips to the signed bytes and verifies`);
 }

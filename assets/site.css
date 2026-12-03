@@ -42,9 +42,15 @@ h2 { font-size: var(--step-2); line-height: 1.08; letter-spacing: -0.01em; }
 h3 { font-size: var(--step-1); line-height: 1.15; }
 p { margin: 0 0 var(--space-2); max-width: 64ch; text-wrap: pretty; }
 
-/* chrome: the chapter pill, and the dock that carries the two doors and closes on scroll */
+/* chrome: the chapter pill on a band that masks what scrolls under it, and the dock that carries the two doors and the
+   scroll cue and closes on scroll. The band takes the ground of the section under its lower edge (app.js), so no
+   heading or line is ever read through the pill. The pill is the band's child, so the top chrome is one strip of 80 px
+   and never counted twice beside the dock (beam's chrome share on a 375 by 667 phone: 176 px, 26%). */
+.band { position: fixed; z-index: 45; inset: 0 0 auto; height: 80px; background: var(--ground); border-bottom: 1px solid transparent; pointer-events: none; transition: background-color 0.2s linear, border-color 0.2s linear; }
+html[data-scrolled] .band { border-bottom-color: var(--rule); }
+html[data-band="light"] .band { background: var(--ground-2); border-bottom-color: var(--rule-on-light); }
 .pill {
-  position: fixed; z-index: 50; top: 12px; left: 50%; translate: -50% 0;
+  position: fixed; z-index: 50; top: 12px; left: 50%; translate: -50% 0; pointer-events: auto;
   width: min(520px, calc(100% - 2 * var(--gutter))); min-height: 44px;
   display: flex; align-items: center; gap: var(--space-2); padding: 0.3rem 0.4rem 0.3rem 1rem;
   background: color-mix(in srgb, var(--surface-2) 90%, transparent); border: 1px solid var(--rule); border-radius: 12px;
@@ -82,7 +88,15 @@ p { margin: 0 0 var(--space-2); max-width: 64ch; text-wrap: pretty; }
 .door.primary:hover { background: color-mix(in srgb, var(--accent) 86%, white); }
 .light .door { color: var(--ink-on-light); border-color: var(--ink-dim-on-light); background: transparent; }
 .light .door:hover { background: #fff; border-color: var(--ink-on-light); }
-.dock { position: absolute; z-index: 40; left: var(--gutter); top: calc(100svh - 4.75rem); }
+.dock { position: absolute; z-index: 40; left: var(--gutter); bottom: 1.75rem; }
+/* the cue: quieter than the two doors, the way the reference sets its own beside its install line */
+.cue {
+  display: inline-flex; align-items: center; gap: 0.7rem; min-height: 44px; padding: 0 1rem;
+  font: 500 0.78rem/1 var(--font-hash); letter-spacing: 0.08em; text-transform: uppercase; text-decoration: none;
+  color: var(--ink-dim); background: transparent; border: 1px solid var(--rule); border-radius: var(--radius);
+}
+.cue:hover { color: var(--ink); border-color: var(--ink-dim); }
+.cue-mark { display: inline-block; font-family: var(--font-hash); }
 html.js .dock { position: fixed; top: auto; bottom: 1.75rem; transition: translate 0.35s var(--ease-out), opacity 0.35s var(--ease-out); }
 html.js .dock.is-closed { translate: 0 140%; opacity: 0; pointer-events: none; }
 
@@ -122,15 +136,35 @@ html.js .stage:not([data-still]) + .gate { position: relative; z-index: 1; margi
 .ring-labels li:nth-child(7) { left: 7.9%; top: 32.9%; }
 .ring-labels li:nth-child(8) { left: 31.7%; top: 7.7%; }
 .ring-labels li:nth-child(9) { left: 49.3%; top: 3.8%; }
+/* a phone and reduced motion show the three-quarter still (ring-poster-34.webp), so the names sit where that pose puts them */
+@media (prefers-reduced-motion: reduce), (max-width: 767px) {
+  .ring-labels li:nth-child(1) { left: 53.5%; top: 11.8%; }
+  .ring-labels li:nth-child(2) { left: 85.8%; top: 34.7%; }
+  .ring-labels li:nth-child(3) { left: 93.3%; top: 65.6%; }
+  .ring-labels li:nth-child(4) { left: 75.3%; top: 83.2%; }
+  .ring-labels li:nth-child(5) { left: 46.4%; top: 81.3%; }
+  .ring-labels li:nth-child(6) { left: 20.8%; top: 63.3%; }
+  .ring-labels li:nth-child(7) { left: 9.5%; top: 37.1%; }
+  .ring-labels li:nth-child(8) { left: 21.0%; top: 14.5%; }
+  .ring-labels li:nth-child(9) { left: 35.5%; top: 9.8%; }
+}
+/* on a wide screen the three-quarter still lets the barrel's stub reach behind the upper names, so each name carries the ground */
+@media (prefers-reduced-motion: reduce) and (min-width: 768px) {
+  .ring-labels .rule-tag { background: color-mix(in srgb, var(--ground) 84%, transparent); }
+}
 .rule-tag {
   pointer-events: auto; display: inline-flex; align-items: center; gap: 0.5em; min-height: 44px; padding: 0 0.5rem;
   font: 500 0.8rem/1.2 var(--font-hash); letter-spacing: 0.01em; color: var(--ink-dim); white-space: nowrap;
   background: transparent; border: 0; border-radius: var(--radius);
 }
 li[data-side="end"] .rule-tag { flex-direction: row-reverse; }
-.rule-tag::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--ink-dim); }
-li[data-tone="deny"] .rule-tag::before { background: var(--accent); }
-li[data-tone="hold"] .rule-tag::before { background: var(--hold); }
+/* a rule's mark is a hollow diamond in its tone, so it never reads as one of the filled beads the live ring stops at a
+   rule; the notch carries a solid wedge pointing at the notch, and no number on a phone, because it is not a rule */
+.rule-tag::before { content: ""; flex: none; width: 7px; height: 7px; rotate: 45deg; border: 1.5px solid var(--ink-dim); border-radius: 1px; }
+li[data-tone="deny"] .rule-tag::before { border-color: var(--accent); }
+li[data-tone="hold"] .rule-tag::before { border-color: var(--hold); }
+.ring-labels .notch-tag { color: var(--ink); }
+.ring-labels .notch-tag::before { width: 10px; height: 8px; rotate: none; border: 0; border-radius: 0; background: var(--accent); clip-path: polygon(0 0, 100% 0, 50% 100%); }
 button.rule-tag { cursor: pointer; transition: color 0.15s linear, background-color 0.15s linear; }
 button.rule-tag:hover, button.rule-tag:focus-visible { color: var(--ink); background: color-mix(in srgb, var(--surface-2) 80%, transparent); }
 .readout {
@@ -141,6 +175,7 @@ button.rule-tag:hover, button.rule-tag:focus-visible { color: var(--ink); backgr
 }
 .readout output, .readout code { font: inherit; color: var(--ink); }
 .readout code { grid-column: 1 / -1; color: var(--ink-dim); letter-spacing: 0.04em; }
+.readout [data-ro-tick] { display: none; }
 .readout [data-tone="deny"] { color: var(--accent); }
 .readout [data-tone="hold"] { color: var(--hold); }
 .readout [data-tone="allow"], .readout [data-tone="ink"] { color: var(--allow); }
@@ -196,7 +231,7 @@ button.rule-tag:hover, button.rule-tag:focus-visible { color: var(--ink); backgr
 [data-decision="allow"] .gate-decision { color: var(--allow); }
 [data-decision="hold"] .gate-decision { color: var(--hold); }
 .gate-rule { font-size: var(--step--1); color: var(--ink-dim); margin-bottom: 0; }
-.gate-review { display: flex; gap: 0.5rem; margin-top: var(--space-2); }
+.gate-review { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: var(--space-2); }
 .gate-review button { font: inherit; font-size: var(--step--1); font-weight: 600; color: var(--ink); background: transparent; border: 1px solid var(--ink-dim); border-radius: var(--radius); padding: 0.5rem 1rem; min-height: 44px; cursor: pointer; touch-action: pan-y; }
 .gate-review button:hover { border-color: var(--ink); background: var(--surface-2); }
 .gate-review button:disabled { opacity: 0.5; cursor: default; }
@@ -204,6 +239,7 @@ button.rule-tag:hover, button.rule-tag:focus-visible { color: var(--ink); backgr
 .receipt:empty { display: none; }
 .receipt dt { color: var(--ink-dim); }
 .receipt dd { margin: 0; overflow-wrap: anywhere; color: var(--ink); }
+.receipt dd[data-changed] { color: var(--accent); }
 .record-wrap { overflow: auto; max-height: min(17rem, 31svh); border: 1px solid var(--rule); border-radius: var(--radius); background: var(--surface); overscroll-behavior: contain; }
 .record-wrap table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
 .record-wrap th { position: sticky; top: 0; background: var(--surface); text-align: left; font-weight: 600; font-size: 0.8rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-dim); padding: 0.5rem 0.55rem; border-bottom: 1px solid var(--rule); white-space: nowrap; }
@@ -220,6 +256,7 @@ td[data-decision="hold"] { color: var(--hold); font-weight: 600; outline: 1px da
 tr[data-edited] td[data-decision] { text-decoration: underline wavy var(--accent); text-underline-offset: 4px; }
 tr[data-broken] { background: color-mix(in srgb, var(--accent) 22%, transparent); }
 tr[data-broken] td:first-child { box-shadow: inset 4px 0 0 var(--accent); }
+.record-wrap tr[data-broken] td { background: color-mix(in srgb, var(--accent) 16%, transparent); }
 .gate-rewrite {
   font: inherit; font-size: 0.85rem; font-weight: 600; color: var(--ink); background: var(--surface-2);
   border: 1px solid var(--ink-dim); border-radius: var(--radius); padding: 0 0.85rem; min-height: 44px; cursor: pointer;
@@ -283,8 +320,9 @@ tr[data-edited] .gate-rewrite { border-color: var(--accent); color: var(--accent
 .tile b { font-family: var(--font-display); font-stretch: 78%; font-weight: 800; font-size: var(--step-3); line-height: 1.05; letter-spacing: -0.01em; }
 .tile span { font-size: var(--step-0); line-height: 1.35; }
 .tile small { font-size: var(--step--1); color: var(--ink-dim); margin-top: auto; padding-top: 0.5rem; }
-/* a light chapter dissolves into the ground below it, inside its own padding, so its edge never sits as a bar */
-.light { background: linear-gradient(to bottom, var(--ground), var(--ground-2) 5rem, var(--ground-2) calc(100% - 4rem), var(--ground)); color: var(--ink-on-light); border-top: 0; }
+/* a light chapter meets the dark ground at a hard edge, top and bottom, with no wash between them: it paints above
+   the console, so the frame's shadow ends at the edge instead of greying the chapter's top */
+.light { position: relative; z-index: 2; background: var(--ground-2); color: var(--ink-on-light); border-top: 0; }
 .light .tile { background: #fff; border-color: var(--rule-on-light); }
 .light .tile small { color: var(--ink-dim-on-light); }
 .light a { color: inherit; }
@@ -356,6 +394,7 @@ a, .door, .tile { transition: color 0.15s linear, border-color 0.15s linear, tex
   .ring-poster, .ring-labels { top: 55vh; top: 55svh; width: min(90vw, 52svh); }
   .ring-labels { counter-reset: tick; }
   .ring-labels li { counter-increment: tick; }
+  .ring-labels li.notch { counter-increment: none; }
   .ring-labels li[data-side] { translate: -50% -50%; }
   .ring-labels .rule-tag { font-size: 0; gap: 0; padding: 0; min-width: 44px; min-height: 44px; max-width: none; justify-content: center; }
   .ring-labels .rule-tag::before { display: none; }
@@ -367,11 +406,44 @@ a, .door, .tile { transition: color 0.15s linear, border-color 0.15s linear, tex
   .ring-labels li[data-tone="deny"] .rule-tag::after { color: var(--accent); }
   .ring-labels li[data-tone="hold"] .rule-tag::after { color: var(--hold); }
   .ring-labels li[data-on] .rule-tag::after { background: color-mix(in srgb, currentColor 24%, var(--ground)); scale: 1.15; }
+  .ring-labels .notch-tag::after { content: none; }
+  .ring-labels .notch-tag::before { display: block; width: 14px; height: 11px; }
+  .ring-labels li.notch[data-on] .notch-tag::before { scale: 1.25; }
   .readout {
     display: flex; flex-wrap: wrap; justify-content: center; gap: 0.15rem 0.6rem; left: var(--gutter); right: var(--gutter);
     top: calc(55svh + min(45vw, 26svh) + 0.4rem); bottom: auto; padding: 0.45rem 0.7rem; font-size: 0.75rem;
   }
-  .readout code { display: none; }
+  .readout code { grid-column: auto; white-space: nowrap; }
+  /* the readout names the lit badge: its number, then the rule it stands for */
+  .readout [data-ro-tick] { display: inline-grid; place-items: center; width: 1.4rem; height: 1.4rem; border-radius: 50%; border: 1px solid currentColor; font-size: 0.7rem; }
+  .readout [data-ro-tick]:empty { display: none; }
+  /* the record as stacked cards: number, action, answer, a short hash and the button, nothing wider than the screen */
+  .record-wrap { overflow-x: hidden; max-height: min(28rem, 56svh); }
+  .record-wrap table, .record-wrap tbody { display: block; }
+  .record-wrap thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .record-wrap tr { display: grid; grid-template-columns: 2.75rem minmax(0, 1fr) auto; grid-template-areas: "n act btn" "n ans btn" "n hash btn"; align-items: center; column-gap: 0.6rem; padding: 0.35rem 0.6rem 0.35rem 0.25rem; border-bottom: 1px solid var(--rule); }
+  .record-wrap tr:last-child { border-bottom: 0; }
+  .record-wrap td { display: block; min-width: 0; padding: 0; border: 0; white-space: normal; overflow-wrap: anywhere; }
+  .record-wrap td:nth-child(1) { grid-area: n; }
+  .record-wrap td:nth-child(2), .record-wrap td:nth-child(3), .record-wrap td:nth-child(7) { display: none; }
+  .record-wrap td:nth-child(4) { grid-area: act; font-family: var(--font-hash); font-size: 0.84rem; }
+  .record-wrap td:nth-child(5) { grid-area: ans; justify-self: start; padding: 0 0.4rem; }
+  .record-wrap td:nth-child(6) { grid-area: hash; color: var(--ink-dim); }
+  .record-wrap td:nth-child(8) { grid-area: btn; }
+  .record-wrap td:nth-child(8):empty { display: none; }
+  .record-wrap tr[data-active] td:first-child { box-shadow: none; }
+  .record-wrap tr[data-active] { background: color-mix(in srgb, var(--ink) 9%, transparent); box-shadow: inset 4px 0 0 var(--ink); }
+  .record-wrap tr[data-active] td { background: transparent; }
+  .record-wrap tr[data-broken] { background: color-mix(in srgb, var(--accent) 18%, transparent); box-shadow: inset 4px 0 0 var(--accent); }
+  .record-wrap tr[data-broken] td { background: transparent; }
+}
+/* on a phone the drawing fades as the stage scrolls away, before the barrel's top could reach the band */
+@supports (animation-timeline: view()) {
+  @media (max-width: 767px) and (prefers-reduced-motion: no-preference) {
+    html.js .stage:not([data-still]) { view-timeline: --stage block; }
+    html.js .stage:not([data-still]) .stage-pin { animation: pin-out linear both; animation-timeline: --stage; animation-range: exit 0% exit 22%; }
+    @keyframes pin-out { to { opacity: 0; } }
+  }
 }
 @media (max-width: 767px) and (prefers-reduced-motion: no-preference) {
   html.js .stage:not([data-still]) { height: 180vh; height: 180svh; }
@@ -383,13 +455,15 @@ a, .door, .tile { transition: color 0.15s linear, border-color 0.15s linear, tex
   .gate-why { animation-delay: 0.04s; } .gate-rule { animation-delay: 0.08s; }
   @keyframes verdict { from { translate: 0 8px; } }
   tr[data-fresh] { animation: fresh 0.8s var(--ease-out); }
+  .cue { animation: cue-edge 2.4s ease-in-out infinite; }
+  .cue-mark { animation: cue 2.4s ease-in-out infinite; }
+  @keyframes cue { 0%, 100% { translate: 0 -2px; } 50% { translate: 0 3px; } }
+  @keyframes cue-edge { 50% { border-color: var(--ink-dim); color: var(--ink); } }
   @keyframes fresh { from { background: var(--surface-2); } }
   .progress { animation: progress linear both; animation-timeline: scroll(root); }
   @keyframes progress { to { scale: 1 1; } }
   @supports (animation-timeline: view()) {
     @media (min-width: 900px) {
-      .strip ul { animation: lean linear both; animation-timeline: view(); animation-range: entry 0% cover 35%; }
-      @keyframes lean { from { translate: -6vw 0; } to { translate: 0 0; } }
       .parts li { animation: apart var(--ease-out) both; animation-timeline: view(); animation-range: entry 0% entry 60%; }
       .parts li:nth-child(2) { animation-range: entry 4% entry 64%; }
       .parts li:nth-child(3) { animation-range: entry 8% entry 68%; }

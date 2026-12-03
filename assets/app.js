@@ -40,7 +40,8 @@ if (!reduce && consoleEl) {
     let queued = false;
     const sync = () => {
       queued = false;
-      const k = Math.min(1, Math.max(0, (innerHeight - consoleEl.getBoundingClientRect().top) / innerHeight));
+      // finished by the time the section's top is 120 px from the top, so an anchor landing (scroll-padding 96 px) is whole
+      const k = Math.min(1, Math.max(0, (innerHeight - consoleEl.getBoundingClientRect().top) / (innerHeight - 120)));
       tl.seek(k * tl.duration);
     };
     const ask = () => { if (!queued) { queued = true; requestAnimationFrame(sync); } };
@@ -86,13 +87,21 @@ if (menu) {
   }
 }
 
-// the dock closes on scroll, and comes back at the top
+// the dock closes on scroll and comes back at the top; the band behind the pill takes the ground of the section under
+// its lower edge, so a light chapter scrolls under a light band
 const dock = document.querySelector('.dock');
-if (dock) {
-  const sync = () => dock.classList.toggle('is-closed', scrollY > 80);
-  addEventListener('scroll', sync, { passive: true });
-  sync();
-}
+const lights = [...document.querySelectorAll('.light')];
+const root = document.documentElement;
+let chromeQueued = false;
+const syncChrome = () => {
+  chromeQueued = false;
+  dock?.classList.toggle('is-closed', scrollY > 80);
+  root.toggleAttribute('data-scrolled', scrollY > 8);
+  const light = lights.some((s) => { const r = s.getBoundingClientRect(); return r.top <= 80 && r.bottom > 80; });
+  if (light) root.dataset.band = 'light'; else delete root.dataset.band;
+};
+addEventListener('scroll', () => { if (!chromeQueued) { chromeQueued = true; requestAnimationFrame(syncChrome); } }, { passive: true });
+syncChrome();
 
 // Lenis, on a desktop pointer only
 if (!reduce && desktop) {
@@ -100,6 +109,17 @@ if (!reduce && desktop) {
     window.__lenis = new Lenis({ lerp: 0.2, anchors: true, autoRaf: true });
   }).catch(() => {});
 }
+
+// the scroll cue travels to chapter two: Lenis carries it on desktop, the browser's own smooth scroll on a phone, and a
+// plain jump under reduced motion. The console's arrival is seeked from its position, so it lands finished either way.
+const cue = document.querySelector('.cue');
+cue?.addEventListener('click', (e) => {
+  if (window.__lenis || reduce) return;
+  const to = document.querySelector(cue.hash);
+  if (!to) return;
+  e.preventDefault();
+  to.scrollIntoView({ behavior: 'smooth', block: 'start' });
+});
 
 // statements arrive line by line
 function splitLines(el) {

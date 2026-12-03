@@ -19,12 +19,30 @@ const smooth = (v) => { const t = clamp01(v); return t * t * (3 - 2 * t); };
 const lerp = (a, b, t) => a + (b - a) * t;
 
 // Sizes in ring units (the rail of rules has a radius of 100), z towards the reader
-const S = { well: 76, floor: -14, face: 95, rail: 100, tube: 1.9, seat: 1.2, bezel: 110, back: -13.5, tickIn: 84 };
-const REST = { rx: 0.13, ry: -0.09 }; // the resting pose: a few degrees off axis, so the bezel reads as an object
+// the well is a chamber: its wall steps in at a ledge where the glass seats, and the record lies 25 units under the face
+const S = { well: 76, chamber: 72, ledge: -10.4, floor: -26, face: 95, rail: 100, tube: 1.9, seat: 1.2, bezel: 110, back: -13.5, tickIn: 84 };
+const REST = { rx: 0.13, ry: -0.09 }; // the resting pose at 1440: a few degrees off axis, so the bezel reads as an object
+// on a phone, and in the still that reduced motion shows, the bezel rests at three quarters with a stub of barrel behind it
+const REST34 = { rx: 0.62, ry: -0.5, stub: 0.42 };
 const FOV = 28;
-const PITCH = 7.6; // the knurl's diamond: coarse enough that each one spans several pixels and its mip levels hold
-// the barrel steps down twice towards its back, as a lens barrel does: [share of the length, radius scale]
-const STAGES = [[0.4, 1], [0.74, 0.955], [Infinity, 0.91]];
+const PITCH = 3.8; // the knurl's diamond: half round 17's, as fine as the Canon grip; the mips and the grain keep it still
+// the barrel steps down twice towards its back, as a lens barrel does: [share of the length, radius scale], with a
+// recessed seam channel at each step that opens as the barrel turns
+const STAGES = [[0.36, 1], [0.7, 0.92], [Infinity, 0.84]];
+// the seam width; how far each ring turns; how far behind the ring before it each one starts (as a share of the turn);
+// where the index line runs at rest
+const SEAM = 3.2, TWIST = 0.45 * Math.PI, LAG = 1.2, INDEX = 0.6;
+// the light rig, as directions to each light: the key from the upper left in front, the edge strip from the right behind
+const KEY = new THREE.Vector3(-320, 400, 520).normalize(), EDGE = new THREE.Vector3(420, 120, -200).normalize();
+const glsl = (v) => `vec3(${v.x.toFixed(4)}, ${v.y.toFixed(4)}, ${v.z.toFixed(4)})`;
+// an emissive part answers the same light as the metal round it: brightest facing the key, never dark, lifted by the edge
+const litEmissive = (m) => {
+  m.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+  totalEmissiveRadiance *= 0.3 + 0.85 * max(dot(normal, ${glsl(KEY)}), 0.0) + 0.35 * max(dot(normal, ${glsl(EDGE)}), 0.0);`);
+  };
+  return m;
+};
 // A rule a label sends a request to: the gate's own request that rule answers. large-transfers-refused answers none of
 // the eight, so it gets one written here.
 const LARGE = { key: 'large', label: 'Refund $25,000 on order 1182', agent: 'support-agent', action: 'refund', resource: 'order/1182', env: 'production', amount: 25000 };
@@ -43,7 +61,8 @@ function revolve(pts, segs, pitch) {
       const t = (j / segs) * TAU, c = Math.cos(t), s = Math.sin(t), u = (j / segs) * around;
       pos.push(ra * c, ra * s, za, rb * c, rb * s, zb);
       nor.push(nr * c, nr * s, nz, nr * c, nr * s, nz);
-      uv.push(u, za / pitch, u, zb / pitch);
+      // v runs along the profile on walls and faces alike, so a flat face still has a frame for the brushed metal
+      uv.push(u, (za - ra) / pitch, u, (zb - rb) / pitch);
       col.push(aa, aa, aa, ab, ab, ab);
     }
     for (let j = 0; j < segs; j++) { const a = v0 + j * 2; idx[m].push(a, a + 1, a + 3, a, a + 3, a + 2); }
@@ -76,22 +95,39 @@ function knurlMap() {
   return t;
 }
 
-// The light the metal sees: one studio, lit from the upper left. A dark graded dome, a warm softbox in front and above
-// to the left (the key), a cool strip behind on the same side (the rim) and a faint low bounce. Everything reflects
-// the same three sources, so every highlight on the bezel and the barrel falls on the upper-left side.
+// The grip's grain: a fixed field of value noise in the roughness channel, spread over four diamonds, so no two
+// diamonds catch the light alike. Seeded, so every visit draws the same grain; mip-filtered, so it never sparkles.
+function grainMap() {
+  const N = 64, data = new Uint8Array(N * N * 4);
+  let s = 0x2f6b1d;
+  const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+  for (let i = 0; i < N * N; i++) { const g = Math.round(255 * (0.7 + 0.3 * rnd())); data.set([g, g, g, 255], i * 4); }
+  const t = new THREE.DataTexture(data, N, N);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true;
+  t.repeat.set(0.25, 0.25);
+  t.needsUpdate = true;
+  return t;
+}
+
+// The light the metal sees: one studio. A dark graded dome, a broad warm softbox in front and above to the left (the
+// key), a cool strip behind on the same side (the rim), a tall cool strip on the right just behind the object (the
+// edge, which draws the right flank and the lower right of the bezel against the ground), and a little low fill.
+// Everything reflects these sources, so the object reads whole: lit on the left, edged on the right.
 function studio() {
   const s = new THREE.Scene();
   const dome = new THREE.SphereGeometry(50, 48, 24), p = dome.attributes.position, col = [];
-  for (let i = 0; i < p.count; i++) { const t = (p.getY(i) / 50) * 0.5 + 0.5, c = 0.012 + 0.09 * t * t; col.push(c * 0.92, c * 0.97, c * 1.12); }
+  for (let i = 0; i < p.count; i++) { const t = (p.getY(i) / 50) * 0.5 + 0.5, c = 0.02 + 0.09 * t * t; col.push(c * 0.92, c * 0.97, c * 1.12); }
   dome.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   s.add(new THREE.Mesh(dome, new THREE.MeshBasicMaterial({ side: THREE.BackSide, vertexColors: true })));
   const panel = (w, h, at, color, I) => {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(I), side: THREE.DoubleSide }));
     m.position.set(...at); m.lookAt(0, 0, 0); s.add(m);
   };
-  panel(26, 16, [-22, 24, 30], 0xfff1e4, 7);
+  panel(30, 18, [-22, 24, 30], 0xfff1e4, 6.5);
   panel(3.5, 34, [-30, 16, -28], 0xc6d2ff, 4.5);
-  panel(36, 5, [8, -30, 22], 0x7d8cab, 0.15); // faint: a brighter bounce lit the lower right as a second hotspot
+  panel(4, 38, [31, 4, -6], 0xd4ddff, 3.4); // the edge strip: cool, never the accent
+  panel(36, 6, [8, -30, 22], 0x7d8cab, 0.4); // the fill, low and wide, so the shadow side holds its shape
   return s;
 }
 
@@ -117,11 +153,13 @@ export function mountRing(stage, gate) {
   const ruleTone = (i) => (i < RULES.length ? tone(RULES[i].decision) : 'deny');
   // a refusal is the brightest light on the ring; a hold glows, and allowed work only catches the light
   const FLARE = { deny: 2.8, hold: 0.9, ink: 0.8, allow: 0.8 };
-  const SPILL = { deny: 4600, hold: 550, ink: 420, allow: 420 };
+  // a refusal's spill on the rail stays a warm touch: brighter, and the steel rim round it read coral
+  const SPILL = { deny: 2600, hold: 550, ink: 420, allow: 420 };
 
-  // the scene: one rig for the whole scroll, fixed to the camera. The studio above for reflections, a warm key from
-  // the upper left in front, and a cool rim grazing in from the upper left behind, so the upper-left flange stands
-  // off the dark ground
+  // the scene: one rig for the whole scroll, fixed to the camera. The studio above for reflections; a warm key from
+  // the upper left in front and a cool rim grazing in from the upper left behind, so the upper-left flange stands off
+  // the dark ground; a cool edge light from the right behind, so the right flank and the lower right of the bezel do
+  // too; and a faint fill from the front right
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(FOV, 1, 10, 5000);
   const pmrem = new THREE.PMREMGenerator(renderer);
@@ -129,60 +167,90 @@ export function mountRing(stage, gate) {
   const env = pmrem.fromScene(room, 0.02).texture;
   room.traverse((n) => { n.geometry?.dispose(); n.material?.dispose(); });
   scene.environment = env;
-  scene.environmentIntensity = 0.55;
-  const key = new THREE.DirectionalLight(0xfff0e2, 3.0); key.position.set(-320, 400, 520);
+  scene.environmentIntensity = 0.7;
+  const key = new THREE.DirectionalLight(0xfff0e2, 3.0); key.position.copy(KEY).multiplyScalar(700);
   const rim = new THREE.DirectionalLight(0xc4d0ff, 3.4); rim.position.set(-420, 380, -300);
-  scene.add(key, rim);
+  const edge = new THREE.DirectionalLight(0xd4ddff, 2.2); edge.position.copy(EDGE).multiplyScalar(700);
+  const fill = new THREE.DirectionalLight(0xb8c4dc, 0.35); fill.position.set(300, -160, 500);
+  scene.add(key, rim, edge, fill);
 
   const rig = new THREE.Group();   // tilt, lean and travel
   const spin = new THREE.Group();  // the turn about the axis
   rig.rotation.order = 'YXZ';
   rig.add(spin); scene.add(rig);
 
-  const knurl = knurlMap();
-  knurl.anisotropy = renderer.capabilities.getMaxAnisotropy();
-  // anodised body, cut steel, a rubber grip, the accent enamel, the dark well, the hold tone anodised, satin steel collars
+  const knurl = knurlMap(), grain = grainMap();
+  knurl.anisotropy = grain.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  // anodised body, cut steel, a rubber grip, the accent enamel, the dark well, the hold tone anodised, satin steel
+  // collars. The anodised parts are metal with a turned grain: brushed across the turning marks, so a highlight on a
+  // flat face runs out radially and one on the barrel runs along it
   const M = [];
-  M[MAT.BODY] = new THREE.MeshPhysicalMaterial({ color: 0x1f2839, metalness: 0.8, roughness: 0.38, clearcoat: 0.5, clearcoatRoughness: 0.3, vertexColors: true });
+  M[MAT.BODY] = new THREE.MeshPhysicalMaterial({ color: 0x2a3550, metalness: 1, roughness: 0.36, anisotropy: 0.5, anisotropyRotation: Math.PI / 2, vertexColors: true });
   M[MAT.CHAMFER] = new THREE.MeshPhysicalMaterial({ color: 0xc9d1dc, metalness: 1, roughness: 0.22, vertexColors: true });
-  M[MAT.KNURL] = new THREE.MeshPhysicalMaterial({ color: 0x2a2e36, metalness: 0.15, roughness: 0.55, normalMap: knurl, normalScale: new THREE.Vector2(0.95, 0.95), vertexColors: true });
-  M[MAT.INLAY] = new THREE.MeshStandardMaterial({ color: 0x2a0b05, metalness: 0.2, roughness: 0.35, emissive: TONE.deny, emissiveIntensity: 1.6 });
+  M[MAT.KNURL] = new THREE.MeshPhysicalMaterial({ color: 0x2a2e36, metalness: 0.15, roughness: 0.66, roughnessMap: grain, normalMap: knurl, normalScale: new THREE.Vector2(0.85, 0.85), vertexColors: true });
+  // the grip's specular antialiasing: where the mip levels average the diamonds' normals, the shortened normal widens
+  // the highlight (Toksvig), so a distant grip goes satin instead of sparkling
+  M[MAT.KNURL].onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <lights_physical_fragment>', `{
+    vec3 kn = texture2D(normalMap, vNormalMapUv).xyz * 2.0 - 1.0;
+    float kl = clamp(length(kn), 0.05, 1.0);
+    roughnessFactor = min(1.0, sqrt(roughnessFactor * roughnessFactor + (1.0 - kl) / kl));
+  }
+  #include <lights_physical_fragment>`);
+  };
+  M[MAT.INLAY] = litEmissive(new THREE.MeshStandardMaterial({ color: 0x2a0b05, metalness: 0.2, roughness: 0.35, emissive: TONE.deny, emissiveIntensity: 1.6 }));
   M[MAT.WALL] = new THREE.MeshPhysicalMaterial({ color: 0x0b0e15, metalness: 0.5, roughness: 0.45, vertexColors: true });
-  M[MAT.HOLD] = new THREE.MeshPhysicalMaterial({ color: TONE.hold.clone().multiplyScalar(0.4), metalness: 0.85, roughness: 0.3, vertexColors: true });
+  M[MAT.HOLD] = new THREE.MeshPhysicalMaterial({ color: TONE.hold.clone().multiplyScalar(0.42), metalness: 1, roughness: 0.3, anisotropy: 0.55, anisotropyRotation: Math.PI / 2, vertexColors: true });
   M[MAT.COLLAR] = new THREE.MeshPhysicalMaterial({ color: 0x9aa3b2, metalness: 1, roughness: 0.34, vertexColors: true });
 
-  // the bezel, turned from one profile: well wall, lip, face, rail seat, outer chamfers, outer wall, back shoulder, and
-  // the shadowed throat behind the flange where the barrel leaves it
-  const { BODY, CHAMFER, WALL } = MAT;
+  // the bezel, turned from one profile: the chamber wall and the ledge the glass seats on, the well wall, lip, face,
+  // rail seat, outer chamfer, then the outer wall in three stages (a front ring, a turned groove, a deeper skirt), the
+  // back shoulder, and the shadowed throat behind the flange where the barrel leaves it
+  const { BODY, CHAMFER, WALL, COLLAR } = MAT;
+  const B = S.bezel;
   const bezel = new THREE.Mesh(revolve([
-    [S.well, S.floor, WALL, 0.3], [S.well, -3, CHAMFER, 0.95], [S.well + 3, 0, BODY, 1], [S.face, 0, CHAMFER, 1],
-    [S.face + 1.5, S.seat, BODY, 1], [S.rail + 4, S.seat, CHAMFER, 1], [S.rail + 6, 0, CHAMFER, 1], [S.bezel, -2.5, BODY, 1],
-    [S.bezel, S.back + 1.5, CHAMFER, 1], [S.bezel - 1.5, S.back, BODY, 0.75], [BARREL.R + 4, S.back, WALL, 0.35], [BARREL.core, S.back, WALL, 0.25],
+    [S.chamber, S.floor, WALL, 0.2], [S.chamber, S.ledge - 0.6, CHAMFER, 0.55], [S.well, S.ledge, WALL, 0.4],
+    [S.well, -3, CHAMFER, 0.95], [S.well + 3, 0, BODY, 1], [S.face, 0, CHAMFER, 1],
+    [S.face + 1.5, S.seat, BODY, 1], [S.rail + 4, S.seat, CHAMFER, 1], [S.rail + 6, 0, CHAMFER, 1], [B - 1.5, -1.5, BODY, 1],
+    [B - 1.5, -4.5, CHAMFER, 0.9], [B + 1.2, -5.2, BODY, 1], [B + 1.2, -7.2, WALL, 0.5], [B - 1, -7.6, WALL, 0.35],
+    [B - 1, -8.6, CHAMFER, 0.8], [B + 1.2, -9.2, BODY, 1],
+    [B + 1.2, S.back + 1.5, CHAMFER, 1], [B - 0.5, S.back, BODY, 0.75], [BARREL.R + 4, S.back, WALL, 0.35], [BARREL.core, S.back, WALL, 0.25],
   ], 192, 2.2), M);
   spin.add(bezel);
 
-  // the well floor: the record engraved in light, under a domed cover of dark glass whose edge turns to mirror as the
-  // bezel tilts away
+  // the chamber floor: the record engraved in light, 25 units under the face, lit like everything else (brighter on
+  // the side the key falls on), under a curved coated glass that seats on the ledge
   const rec = document.createElement('canvas');
   rec.width = rec.height = matchMedia('(max-width: 899px)').matches ? 768 : 1024;
   const rc = rec.getContext('2d');
   const recTex = new THREE.CanvasTexture(rec);
   recTex.colorSpace = THREE.SRGBColorSpace;
   recTex.anisotropy = knurl.anisotropy;
-  const floor = new THREE.Mesh(new THREE.CircleGeometry(S.well, 128), new THREE.MeshPhysicalMaterial({
-    color: 0x03050a, metalness: 0, roughness: 0.3, emissive: 0xffffff, emissiveMap: recTex, emissiveIntensity: 1.35,
-  }));
+  const recLight = { uC: { value: new THREE.Vector2() }, uR: { value: 1 } };
+  const floorMat = new THREE.MeshPhysicalMaterial({ color: 0x03050a, metalness: 0, roughness: 0.3, emissive: 0xffffff, emissiveMap: recTex, emissiveIntensity: 1.45 });
+  floorMat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, recLight);
+    sh.fragmentShader = 'uniform vec2 uC;\nuniform float uR;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+  totalEmissiveRadiance *= 0.45 + 0.75 * clamp(0.5 + 0.5 * dot((-vViewPosition.xy - uC) / uR, vec2(${(KEY.x / Math.hypot(KEY.x, KEY.y)).toFixed(4)}, ${(KEY.y / Math.hypot(KEY.x, KEY.y)).toFixed(4)})), 0.0, 1.0);`);
+  };
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(S.chamber, 128), floorMat);
   floor.position.z = S.floor + 0.02;
   spin.add(floor);
-  const capR = 520;
-  const glassMat = new THREE.MeshPhysicalMaterial({ color: 0x0a1222, metalness: 0, roughness: 0.05, clearcoat: 1, clearcoatRoughness: 0.03, transparent: true, depthWrite: false });
+  // the glass: a shallow dome with an anti-reflective coat (the faint violet and green of a coated lens), nearly clear
+  // face on, turning to mirror at the edge, and showing every highlight it catches at its full strength
+  const capR = 185, sag = capR - Math.sqrt(capR ** 2 - (S.well - 0.5) ** 2);
+  const glassMat = new THREE.MeshPhysicalMaterial({
+    color: 0x0a1222, metalness: 0, roughness: 0.12, envMapIntensity: 0.8, specularIntensity: 0.6,
+    iridescence: 0.4, iridescenceIOR: 1.32, iridescenceThicknessRange: [260, 420], transparent: true, depthWrite: false,
+  });
   glassMat.onBeforeCompile = (sh) => {
-    sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>',
-      '#include <opaque_fragment>\n  gl_FragColor.a = mix(0.14, 0.9, pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 2.6));');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `#include <opaque_fragment>
+  float fres = mix(0.05, 0.55, pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 3.0));
+  gl_FragColor.a = clamp(max(fres, max(max(gl_FragColor.r, gl_FragColor.g), gl_FragColor.b)), 0.0, 0.95);`);
   };
-  const glass = new THREE.Mesh(new THREE.SphereGeometry(capR, 128, 10, 0, TAU, 0, Math.asin((S.well - 0.5) / capR)), glassMat);
+  const glass = new THREE.Mesh(new THREE.SphereGeometry(capR, 128, 12, 0, TAU, 0, Math.asin((S.well - 0.5) / capR)), glassMat);
   glass.geometry.rotateX(Math.PI / 2);
-  glass.position.z = -2.4 - capR;
+  glass.position.z = S.ledge + sag - capR; // the rim sits on the ledge; the crown stands proud of the face, as a front element does
   spin.add(glass);
 
   // the rail: eight steel arcs, and the notch where a request no rule names is refused
@@ -195,8 +263,10 @@ export function mountRing(stage, gate) {
     spin.add(mesh);
     return mesh;
   });
-  const notch = new THREE.Mesh(new THREE.BoxGeometry(1.5, 10, 3.4), new THREE.MeshPhysicalMaterial({ color: 0xb8c1cf, metalness: 1, roughness: 0.24, emissive: 0x000000 }));
-  notch.position.set(0, S.rail, S.seat + 1.7);
+  // the notch: a flat enamel triangle inlaid in the seat, in the gap between the first rule and the last, pointing in
+  const notch = new THREE.Mesh(new THREE.CircleGeometry(2.3, 3), new THREE.MeshStandardMaterial({ color: TONE.deny.clone().multiplyScalar(0.45), metalness: 0.2, roughness: 0.4, emissive: 0x000000 }));
+  notch.rotation.z = -Math.PI / 2;
+  notch.position.set(0, S.rail, S.seat + 0.06);
   spin.add(notch);
   arcs.push(notch);
   const spill = new THREE.PointLight(0xffffff, 0, 0, 2);
@@ -237,7 +307,15 @@ export function mountRing(stage, gate) {
   spin.add(barrel);
   const core = new THREE.Mesh(revolve([[BARREL.core, 0, WALL, 0.22], [BARREL.core, -1, WALL, 0.22]], 128, 4), M);
   const rear = new THREE.Mesh(revolve([[BARREL.core + 3, 0, CHAMFER, 0.6], [BARREL.core, -2.5, BODY, 0.75], [BARREL.core - 8, -2.5, CHAMFER, 0.6], [BARREL.core - 10, -4.5, WALL, 0.4], [0, -4.5, WALL, 0.4]], 128, 4), M);
-  barrel.add(core, rear);
+  // a seam channel where the barrel steps down: a satin floor sunk between the walls of the stages either side
+  const seamProfile = [[BARREL.core - 3, 0, WALL, 0.25], [BARREL.R - 7, 0, COLLAR, 0.45], [BARREL.R - 7, -SEAM, WALL, 0.25], [BARREL.core - 3, -SEAM, WALL, 0.25]];
+  const seams = [0, 1].map(() => new THREE.Mesh(revolve(seamProfile, 128, 4), M));
+  // one index line per ring, as a lens carries its alignment marks: a straight line down the barrel at rest, a
+  // staircase while the rings turn, and a helix once they have, the newest ring turned furthest
+  const index = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0xe6ebf2, emissive: 0x2a2f38, metalness: 0, roughness: 0.55 }), 256);
+  index.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  index.frustumCulled = false;
+  barrel.add(core, rear, ...seams, index);
   const bands = { allow: null, hold: null, deny: null }, widths = {};
   const setBand = (kind, w, count) => {
     let m = bands[kind];
@@ -265,28 +343,47 @@ export function mountRing(stage, gate) {
     }
     barrelDirty = false; builtAt = performance.now();
   };
-  // A, from 0 to 1 as the barrel turns: every ring parts from the next, and each refusal parts further and steps out
+  // A, from 0 to 1 as the barrel turns: every ring parts from the next, each refusal parts further and steps out, the
+  // seams between the stages open, and the rings turn on the axis one after another, so the index line steps round
   let A = 0;
+  const SURFACE = { allow: BARREL.R, hold: BARREL.R - 3.2, deny: BARREL.R + 3 };
   const placeBands = () => {
-    const at = { allow: 0, hold: 0, deny: 0 };
-    let z = S.back, prev = '', st = 1;
-    for (const b of plan.bands) {
+    const at = { allow: 0, hold: 0, deny: 0 }, n = plan.bands.length;
+    let z = S.back, prev = '', st = 1, stage = 0, s = 0;
+    for (let i = 0; i < n; i++) {
+      const b = plan.bands[i];
       if (prev) z -= A * (0.3 + (b.kind === 'deny' || prev === 'deny' ? 1 : 0));
-      st = STAGES.find(([to]) => -b.z / Math.max(1, plan.length) < to)[1];
-      const r = st * (b.kind === 'deny' ? 1 + A * 0.05 : 1);
-      o.position.set(0, 0, z); o.rotation.set(0, 0, 0); o.scale.set(r, r, 1); o.updateMatrix();
+      const si = STAGES.findIndex(([to]) => -b.z / Math.max(1, plan.length) < to);
+      st = STAGES[si][1];
+      if (si !== stage && seams[s]) {
+        z -= A * 12;
+        const sr = st * (1 - A * 0.1);
+        seams[s].position.z = z; seams[s].scale.set(sr, sr, 1 + A * 3); seams[s].visible = true;
+        z -= SEAM * (1 + A * 3) + A * 12; stage = si; s++;
+      }
+      // each ring turns in its turn, newest first: a wave runs down the barrel and the index line steps round behind it
+      const r = st * (b.kind === 'deny' ? 1 + A * 0.05 : 1), u = i / Math.max(1, n - 1), turn = TWIST * (1 - 0.5 * u) * smooth(A * (1 + LAG) - LAG * u);
+      o.position.set(0, 0, z); o.rotation.set(0, 0, turn); o.scale.set(r, r, 1); o.updateMatrix();
       bands[b.kind].setMatrixAt(at[b.kind]++, o.matrix);
+      // the index line, laid on the flank that faces the reader once the bezel has tipped, whatever the spin
+      const t = INDEX - spin.rotation.z + turn, rad = SURFACE[b.kind] * r + 0.15;
+      o.position.set(rad * Math.cos(t), rad * Math.sin(t), z - b.w / 2); o.rotation.set(0, 0, t); o.scale.set(0.6, 4, b.w * 0.7); o.updateMatrix();
+      index.setMatrixAt(i, o.matrix);
       z -= b.w; prev = b.kind;
     }
+    for (; s < seams.length; s++) seams[s].visible = false;
+    index.count = n;
+    index.instanceMatrix.needsUpdate = true;
     for (const m of Object.values(bands)) if (m) m.instanceMatrix.needsUpdate = true;
-    core.position.z = S.back; core.scale.set(1, 1, Math.max(1, S.back - z));
+    const lo = STAGES[STAGES.length - 1][1];
+    core.position.z = S.back; core.scale.set(lo, lo, Math.max(1, S.back - z));
     rear.position.z = z; rear.scale.set(st, st, 1);
   };
 
   // the record, drawn into the well floor's texture
   const scan = { at: -1, broken: -1 };
   const drawRecord = () => {
-    const R = rec.width / 2, sc = R / S.well;
+    const R = rec.width / 2, sc = R / S.chamber;
     rc.setTransform(1, 0, 0, 1, 0, 0);
     rc.clearRect(0, 0, rec.width, rec.height);
     rc.setTransform(sc, 0, 0, sc, R, R);
@@ -319,22 +416,24 @@ export function mountRing(stage, gate) {
     const D = (H / 2) / (k * Math.tan((FOV / 2) * Math.PI / 180));
     camera.aspect = W / H; camera.position.set(0, 0, D); camera.near = D * 0.25; camera.far = D * 4;
     camera.setViewOffset(W, H, W / 2 - cx, H / 2 - cy, W, H);
-    camera.updateProjectionMatrix();
+    camera.updateProjectionMatrix(); camera.updateMatrixWorld();
   };
 
   // the pose: tilt, recede and extrude from the first pixel of scroll, fast at first and settling, so the turn starts
   // as the headline leaves; then the rings part as the barrel turns. It never leaves to the side: it rides up with the
   // page as the console rises over the lower half of the screen, so no screen stands empty between them.
+  // Then, from 670 px, the barrel lifts and recedes as the console rises under it, so the two hand over without a gap.
   const view = { p: 0 };
-  let E = 0;
+  let E = 0, angled = false;
   const pose = (p) => {
     E = 1 - (1 - clamp01(p / 0.5)) ** 4; // out-quart: the first 30 px of scroll already tilt the face a fifth of the way
     A = smooth((p - 0.36) / 0.42);
-    rig.rotation.set(lerp(REST.rx, phone ? 1.0 : 0.98, E), lerp(REST.ry, phone ? -0.34 : -0.56, E), 0);
+    const H = smooth((p - 0.62) / 0.38), r0 = phone || angled ? REST34 : REST;
+    rig.rotation.set(lerp(r0.rx, phone ? 1.0 : 0.98, E) + H * 0.08, lerp(r0.ry, phone ? -0.34 : -0.56, E) - H * 0.1, 0);
     spin.rotation.z = p * 1.5 * Math.PI;
-    rig.position.set(phone ? 0 : lerp(0, -95, E), lerp(0, phone ? -30 : -100, E), lerp(0, phone ? -190 : -250, E));
-    barrel.scale.z = lerp(0.012, 1, E);
-    barrel.visible = E > 0.0005;
+    rig.position.set(phone ? 0 : lerp(0, -95, E) - H * 20, lerp(0, phone ? -30 : -100, E) + H * (phone ? 40 : 30), lerp(0, phone ? -190 : -250, E) - H * (phone ? 160 : 240));
+    barrel.scale.z = lerp(r0.stub || 0.012, 1, E);
+    barrel.visible = E > 0.0005 || !!r0.stub;
   };
 
   // the labels: an HTML list over the ring, placed by projecting each rule's place on the rail
@@ -362,16 +461,17 @@ export function mountRing(stage, gate) {
 
   // the readout: the newest entry, its answer, the rule that gave it and the start of its hash. On a phone, where the
   // names around the ring are numbered ticks, the tick of that rule lights with it
-  const ro = Object.fromEntries(['seq', 'answer', 'rule', 'hash'].map((n) => [n, readout?.querySelector(`[data-ro-${n}]`)]));
+  const ro = Object.fromEntries(['seq', 'answer', 'tick', 'rule', 'hash'].map((n) => [n, readout?.querySelector(`[data-ro-${n}]`)]));
   const say = (e) => {
     const ri = ruleAt(e.rule), at = ri >= 0 ? ri : e.rule === 'default-deny' ? RULES.length : -1;
     tags.forEach((li, i) => li.toggleAttribute('data-on', i === at));
     if (!ro.seq) return;
     ro.seq.textContent = String(e.seq);
+    if (ro.tick) ro.tick.textContent = ri >= 0 ? String(ri + 1) : '';
     ro.answer.textContent = LABELS[e.decision] || e.decision;
     ro.answer.dataset.tone = tone(e.decision);
     ro.rule.textContent = e.rule;
-    ro.hash.textContent = e.hash.slice(0, 16);
+    ro.hash.textContent = e.hash.slice(0, phone ? 8 : 16); // a phone shows the short hash, whole
   };
 
   // a new entry, from the ring or from the console: its line grows from the centre, the record re-centres, the dial
@@ -459,6 +559,7 @@ export function mountRing(stage, gate) {
   gate.on((type, d) => {
     if (type === 'entry') addLine(d);
     if (type === 'tamper') { locked = true; const L = lines[d.seq - 1]; if (L) L.broken = true; barrelDirty = true; }
+    if (type === 'restore') { locked = d.edits > 0; const L = lines[d.seq - 1]; if (L) L.broken = false; barrelDirty = true; }
     if (type === 'check' && d) { const L = lines[d.seq - 1]; if (L) animate(L, { flash: [0.6, 0], duration: 1200 }); }
     if (type === 'reset') {
       for (const mk of marks) mk.anim?.pause();
@@ -484,7 +585,11 @@ export function mountRing(stage, gate) {
   // one frame: pose, the barrel, the dial, the beads, the lights on the rail, the labels
   const frame = () => {
     const st = stage.getBoundingClientRect(), pr = clamp01(-st.top / Math.max(1, st.height - H));
-    if ((pr === 1 || pr === 0) && Math.abs(pr - view.p) > 0.001) tl.seek(pr * 1000);
+    // seeked from the stage's own position on every frame: anime's scroll observer let a jump (a link, a key, a
+    // restored scroll) leave the pose where the last small scroll put it
+    if (Math.abs(pr - view.p) > 0.0005) tl.seek(pr * 1000);
+    // on a phone the stylesheet fades the drawing out as the stage scrolls away; a faded drawing is not drawn
+    if (pr === 1 && Number(getComputedStyle(pin).opacity) < 0.01) return;
     pose(view.p);
     if (barrelDirty && (E > 0.0005 || performance.now() - builtAt > 1200)) buildBarrel();
     if (barrel.visible) placeBands();
@@ -510,7 +615,7 @@ export function mountRing(stage, gate) {
         const s = mk.s - j * STEP * mk.tail;
         if (s < 0) break;
         const [x, y] = spiral(mk.ang, mk.row, s);
-        const z = s <= 1 ? S.seat + S.tube * 2 + 1 : lerp(S.seat + S.tube * 2 + 1, S.floor + 1, Math.min(1, (s - 1) * 1.4));
+        const z = s <= 1 ? S.seat + S.tube * 2 + 1 : lerp(S.seat + S.tube * 2 + 1, S.floor + 1, smooth((s - 1.24) / 0.5)); // drops once inside the well
         o.position.set(x, -y, z); o.rotation.set(0, 0, 0);
         if (j === 0) {
           // the head fades by shrinking, so it keeps its true tone to the end
@@ -533,6 +638,10 @@ export function mountRing(stage, gate) {
       if (m.instanceColor) m.instanceColor.needsUpdate = true;
     }
     placeLabels(1 - smooth(view.p / 0.08));
+    // the record's light falls off from the side the key comes from: its centre on screen, in the camera's space
+    floor.updateWorldMatrix(true, false);
+    v3.setFromMatrixPosition(floor.matrixWorld).applyMatrix4(camera.matrixWorldInverse);
+    recLight.uC.value.set(v3.x, v3.y); recLight.uR.value = S.chamber;
     renderer.render(scene, camera);
   };
 
@@ -560,19 +669,27 @@ export function mountRing(stage, gate) {
   addEventListener('pagehide', () => {
     loop.pause();
     scene.traverse((n) => { if (n.geometry) n.geometry.dispose(); });
-    for (const m of [...M, floor.material, glassMat, tickMesh.material, beads.material, heads.material, ...arcs.map((a) => a.material)]) m.dispose();
-    for (const t of [knurl, recTex, env]) t.dispose();
+    for (const m of [...M, floorMat, glassMat, tickMesh.material, index.material, beads.material, heads.material, ...arcs.map((a) => a.material)]) m.dispose();
+    for (const t of [knurl, grain, recTex, env]) t.dispose();
     pmrem.dispose(); renderer.dispose();
   }, { once: true });
 
   // review hooks: the resting frame as a poster, and where each label sits over it, as shares of the poster's box
-  const poster = (type = 'image/webp', q = 0.92) => {
+  // with tq set, both draw the three-quarter rest the phone and the reduced-motion still show
+  const poster = (type = 'image/webp', q = 0.92, tq = false) => {
+    angled = tq; barrelDirty = true;
     frame();
     const d = renderer.getPixelRatio(), out = document.createElement('canvas');
     out.width = Math.round(sW * d); out.height = Math.round(sW * d);
     out.getContext('2d').drawImage(canvas, sL * d, sT * d, sW * d, sW * d, 0, 0, out.width, out.height);
+    angled = false;
     return out.toDataURL(type, q);
   };
-  const anchors = () => tags.map((_, i) => { const [x, y] = anchor(i, 120); return [((x - sL) / sW) * 100, ((y - sT) / sW) * 100]; });
+  const anchors = (tq = false) => {
+    angled = tq; pose(view.p); scene.updateMatrixWorld(); angled = false;
+    const a = tags.map((_, i) => { const [x, y] = anchor(i, 120); return [((x - sL) / sW) * 100, ((y - sT) / sW) * 100]; });
+    pose(view.p); scene.updateMatrixWorld();
+    return a;
+  };
   return { view, poster, anchors, pause: (v = true) => { paused = v; }, busy: () => flying + marks.filter((m) => !m.lodged).length };
 }

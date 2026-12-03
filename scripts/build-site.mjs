@@ -21,7 +21,9 @@ const META = {
 // The first screen and the console's new lines (build/COPY.md, section stage and console)
 const H1 = 'Know what every agent was allowed to do.';
 const STAGE_LINE = 'Eight written rules answer each request in your browser.';
-const STILL_LABEL = 'The gate drawn as a ring of its eight rules. Two refused requests stop at the ring in red, and the signed record stands at its centre, one line for each entry.';
+const NOTCH = 'no rule names it: refused';
+const CUE = 'Run the Gate';
+const STILL_LABEL ='The gate drawn as a ring of its eight rules. Two refused requests stop at the ring in red, and the signed record stands at its centre, one line for each entry.';
 const CONSOLE_H2 = 'Run the gate, then rewrite its record';
 const CONSOLE_LEDE = 'This page runs a small copy of the controls I build around AI agents. Pick a request and a written rule answers it, the answer is signed in your browser, and the record keeps it. Then rewrite an old entry and check the record. It names the entry you changed.';
 const CONSOLE_TIE = 'Every request the ring above showed is an entry in this record.';
@@ -122,7 +124,8 @@ const DOORS = {
   code: `<a class="door" href="${GITHUB}" rel="me">See the Public Code</a>`,
 };
 const doors = () => `<ul class="doors"><li>${DOORS.email}</li><li>${DOORS.resume}</li><li>${DOORS.code}</li></ul>`;
-const dockDoors = () => `<ul class="doors"><li>${DOORS.email.replace('door primary', 'door')}</li><li>${DOORS.resume}</li></ul>`;
+// the dock: the two doors, then the scroll cue to chapter two, set quieter than either door
+const dockDoors = () => `<ul class="doors"><li>${DOORS.email.replace('door primary', 'door')}</li><li>${DOORS.resume}</li><li><a class="cue" href="#gate">${CUE}<span class="cue-mark" aria-hidden="true">↓</span></a></li></ul>`;
 
 // the example record, signed now with a key made in this process
 async function exampleRecord() {
@@ -141,24 +144,29 @@ const short = (h) => `${h.slice(0, 8)}…${h.slice(-4)}`;
 // in its place under reduced motion or without WebGL. The labels name the eight rules and the default deny around it;
 // the stylesheet places them over the poster, and ring.js moves them with the live ring.
 const POSTER = 1600;
+// Eight rule arcs carry eight labels (data-rule); the notch at twelve is not a rule, so it carries its own mark and the
+// words for what happens there. scripts/check-labels.mjs fails when the labelled marks and gate.js's rules differ.
 function ringLabels() {
-  const items = [...RULES.map((r) => r.id), 'default-deny'].map((id, i) => {
-    const t = i < RULES.length ? TOP + (i + 0.5) * (TAU / RULES.length) : TOP, c = Math.cos(t), s = Math.sin(t);
+  const items = RULES.map((r, i) => {
+    const t = TOP + (i + 0.5) * (TAU / RULES.length), c = Math.cos(t), s = Math.sin(t);
     const side = c > 0.35 ? 'start' : c < -0.35 ? 'end' : s < 0 ? 'top' : 'bottom';
-    return `<li data-side="${side}" data-tone="${i < RULES.length ? tone(RULES[i].decision) : 'deny'}"><span class="rule-tag">${id.replace(/-/g, '-<wbr>')}</span></li>`;
+    return `<li data-rule="${r.id}" data-side="${side}" data-tone="${tone(r.decision)}"><span class="rule-tag">${r.id.replace(/-/g, '-<wbr>')}</span></li>`;
   }).join('');
-  return `<ol class="ring-labels" aria-label="The eight written rules, and the default deny">${items}</ol>`;
+  const notch = `<li class="notch" data-side="top" data-tone="deny"><span class="rule-tag notch-tag">${NOTCH}</span></li>`;
+  return `<ol class="ring-labels" aria-label="The eight written rules, and the notch where a request no rule names is refused">${items}${notch}</ol>`;
 }
 
 function chrome(chapterLinks, label, dock = false) {
   const links = chapterLinks.map(([text, href, id]) => `<li><a href="${href}" data-link="${id || ''}">${esc(text)}</a></li>`).join('');
   return `<a class="skip" href="#gate">Skip to the gate</a>
 <header>
-  <div class="pill">
-    <a class="pill-name" href="/">Nile Hagen</a>
-    <span class="pill-label" data-pill-label>${esc(label)}</span>
-    <button type="button" popovertarget="chapters" aria-expanded="false" aria-controls="chapters">Menu</button>
-    <div class="progress" aria-hidden="true"></div>
+  <div class="band">
+    <div class="pill">
+      <a class="pill-name" href="/">Nile Hagen</a>
+      <span class="pill-label" data-pill-label>${esc(label)}</span>
+      <button type="button" popovertarget="chapters" aria-expanded="false" aria-controls="chapters">Menu</button>
+      <div class="progress" aria-hidden="true"></div>
+    </div>
   </div>
   <nav class="menu" id="chapters" popover aria-labelledby="chapters-h">
     <h2 id="chapters-h">Chapters</h2>
@@ -261,11 +269,11 @@ ${chrome(nav, 'The gate', true)}
     <h1 id="${slug(H1)}">${esc(H1)}</h1>
     <p class="stage-line">${esc(STAGE_LINE)}</p>
   </div>
-  <img class="ring-poster" src="/assets/ring-poster.webp" width="${POSTER}" height="${POSTER}" alt="${esc(STILL_LABEL)}" fetchpriority="high">
+  <picture><source media="(prefers-reduced-motion: reduce), (max-width: 767px)" srcset="/assets/ring-poster-34.webp" width="${POSTER}" height="${POSTER}"><img class="ring-poster" src="/assets/ring-poster.webp" width="${POSTER}" height="${POSTER}" alt="${esc(STILL_LABEL)}" fetchpriority="high"></picture>
   ${ringLabels()}
   <div class="stage-pin" aria-hidden="true">
     <canvas class="ring-live" aria-hidden="true"></canvas>
-    <p class="readout" aria-hidden="true"><span>Entry</span><output data-ro-seq>${last.seq}</output><output data-ro-answer data-tone="${tone(last.decision)}">${LABELS[last.decision]}</output><output data-ro-rule>${last.rule}</output><code data-ro-hash>${last.hash.slice(0, 16)}</code></p>
+    <p class="readout" aria-hidden="true"><span>Entry</span><output data-ro-seq>${last.seq}</output><output data-ro-answer data-tone="${tone(last.decision)}">${LABELS[last.decision]}</output><output data-ro-tick>${RULES.findIndex((r) => r.id === last.rule) + 1 || ''}</output><output data-ro-rule>${last.rule}</output><code data-ro-hash>${last.hash.slice(0, 16)}</code></p>
   </div>
 </section>
 

@@ -71,15 +71,24 @@ export async function mountGate(root, { opening = true } = {}) {
     pick.addEventListener('click', () => { showReceipt(e); setActive(e.seq); });
     tr.firstChild.append(pick);
     const cell = el('td');
+    // Rewrite changes the answer and leaves the hash and signature as they were; Restore puts the signed entry back
     const flip = e.decision === 'allow' || e.decision === 'approved' ? 'deny' : 'allow';
-    const b = el('button', { type: 'button', class: 'gate-rewrite', 'aria-label': `Rewrite entry ${e.seq} as ${LABELS[flip].toLowerCase()}` }, 'Rewrite');
+    const undo = edited.has(e.seq);
+    const b = el('button', { type: 'button', class: 'gate-rewrite', 'aria-label': undo ? `Restore entry ${e.seq} as it was signed` : `Rewrite entry ${e.seq} as ${LABELS[flip].toLowerCase()}` }, undo ? 'Restore' : 'Rewrite');
     b.addEventListener('click', () => {
-      ledger.tamper(e.seq, 'decision', flip);
-      edited.add(e.seq);
-      check.toggleAttribute('data-armed', true);
+      if (undo) {
+        ledger.restore(e.seq);
+        edited.delete(e.seq);
+        say(`Entry ${e.seq} reads as it was signed again. Check the record.`);
+      } else {
+        ledger.tamper(e.seq, 'decision', flip);
+        edited.add(e.seq);
+        say(`Entry ${e.seq} now reads ${LABELS[flip]}. Its hash and signature are unchanged. Check the record.`);
+      }
+      check.toggleAttribute('data-armed', edited.size > 0);
       renderRecord();
-      emit('tamper', { seq: e.seq });
-      say(`Entry ${e.seq} now reads ${LABELS[flip]}. Its hash and signature are unchanged. Check the record.`);
+      $(body, `tr[data-seq="${e.seq}"] .gate-rewrite`)?.focus({ preventScroll: true });
+      emit(undo ? 'restore' : 'tamper', { seq: e.seq, edits: edited.size });
     });
     cell.append(b);
     tr.append(cell);
@@ -107,10 +116,20 @@ export async function mountGate(root, { opening = true } = {}) {
     status.textContent = text;
   }
 
-  function showReceipt(entry) {
+  // the inspector: an entry's hash, signature and parent. After a check it adds the session's public key, and for a
+  // rewritten entry what was signed beside what the record says now
+  const facts = (e) => `${e.action} · ${e.rule} · ${LABELS[e.decision] || e.decision} · ${e.at}`;
+  function showReceipt(entry, key) {
+    const was = ledger.signedAs(entry.seq);
+    const pairs = [['Entry', String(entry.seq)]];
+    if (was && was !== entry) pairs.push(['As signed', facts(was)], ['As it reads now', facts(entry)]);
+    pairs.push(['Hash', entry.hash], ['Signature', entry.sig], ['Parent', entry.prev]);
+    if (key) pairs.push(['Public key', `${key.crv} ${key.x}${key.y ? ` ${key.y}` : ''}`]);
     receipt.replaceChildren();
-    for (const [k, v] of [['Entry', String(entry.seq)], ['Hash', entry.hash], ['Signature', entry.sig], ['Parent', entry.prev]]) {
-      receipt.append(el('dt', {}, k), el('dd', { class: 'dyn', title: v, 'data-text': v }));
+    for (const [k, v] of pairs) {
+      const dd = el('dd', { class: 'dyn', title: v, 'data-text': v });
+      if (k === 'As it reads now') dd.dataset.changed = 'true';
+      receipt.append(el('dt', {}, k), dd);
     }
   }
 
@@ -208,15 +227,16 @@ export async function mountGate(root, { opening = true } = {}) {
     emit('check', broken);
     body.querySelectorAll('tr').forEach((tr) => delete tr.dataset.broken);
     if (!ledger.entries.length) return say('The record is empty. Send a request through the gate first.');
+    const key = await ledger.publicKey();
     if (!broken) {
-      showReceipt(ledger.entries[ledger.entries.length - 1]);
+      showReceipt(ledger.entries[ledger.entries.length - 1], key);
       return say(`Every link holds: ${ledger.entries.length} entries, signed with ${signer.alg} in this browser.`, 'ok');
     }
     const tr = $(body, `tr[data-seq="${broken.seq}"]`);
     if (tr) tr.dataset.broken = 'true';
     setActive(broken.seq);
     const bad = ledger.entries.find((x) => x.seq === broken.seq);
-    if (bad) showReceipt(bad);
+    if (bad) showReceipt(bad, key);
     say(`Broken at entry ${broken.seq}: ${broken.reason}.`, 'fail');
   });
 
