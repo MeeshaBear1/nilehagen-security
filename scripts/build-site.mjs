@@ -272,11 +272,8 @@ ${chrome(nav, 'The gate', true)}
 <section class="gate" id="gate" data-chapter="${esc(CONSOLE_H2)}" data-h="gate" aria-labelledby="${slug(CONSOLE_H2)}">
   <div class="gate-frame">
   <header class="gate-intro">
-    <div class="gate-say">
-      <h2 id="${slug(CONSOLE_H2)}">${esc(CONSOLE_H2)}</h2>
-      <p class="lede">${esc(CONSOLE_LEDE)}</p>
-      <p class="gate-note">${esc(CONSOLE_TIE)}</p>
-    </div>
+    <h2 id="${slug(CONSOLE_H2)}">${esc(CONSOLE_H2)}</h2>
+    <p class="lede">${esc(CONSOLE_LEDE)}</p>
     <ol class="gate-steps"><li>Pick a request.</li><li>Then rewrite any past entry and check the record.</li></ol>
   </header>
   <div class="gate-grid">
@@ -285,12 +282,12 @@ ${chrome(nav, 'The gate', true)}
         <h3 id="requests">Requests</h3>
         <ol data-gate-requests aria-labelledby="requests">${reqItems}</ol>
       </div>
-    </div>
-    <div class="gate-instrument">
       <div data-gate-verdict aria-live="polite" data-decision="${verdict.decision}">
       ${staticVerdict}
       </div>
-      <dl class="receipt" data-gate-receipt>${receiptHtml}</dl>
+    </div>
+    <div class="gate-instrument">
+      <p class="gate-note">${esc(CONSOLE_TIE)}</p>
       <div class="record-wrap" role="region" aria-label="The record, newest last" tabindex="0">
         <table data-gate-record>
           <thead><tr><th scope="col">#</th><th scope="col">Time</th><th scope="col">Agent</th><th scope="col">Action</th><th scope="col">Answer</th><th scope="col">Hash</th><th scope="col">Signature</th><th scope="col">Rewrite</th></tr></thead>
@@ -299,10 +296,11 @@ ${chrome(nav, 'The gate', true)}
           </tbody>
         </table>
       </div>
+      <dl class="receipt" data-gate-receipt>${receiptHtml}</dl>
       <div class="gate-foot">
         <p class="signing">Signed with <output data-gate-alg>${alg}</output></p>
         <div class="gate-controls doors">
-          <button type="button" class="door primary" data-gate-check>Check the Record</button>
+          <button type="button" class="door" data-gate-check>Check the Record</button>
           <button type="button" class="door" data-gate-download>Download the Record</button>
           <button type="button" class="door" data-gate-reset>Start Over</button>
         </div>

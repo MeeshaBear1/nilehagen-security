@@ -1,5 +1,5 @@
-// ring-geometry.js: the ring's numbers, shared by the live canvas (ring.js) and the still that scripts/build-site.mjs
-// draws for a page with no JavaScript or with reduced motion. Pure functions of the gate's rules and an entry's hash,
+// ring-geometry.js: the ring's numbers, shared by the live canvas (ring.js), the labels scripts/build-site.mjs places
+// over the poster, and the barrel check (scripts/check-ring.mjs). Pure functions of the gate's rules and an entry's hash,
 // so the still and the live ring are the same drawing. Units: the ring of rules has a radius of 100.
 import { RULES } from './gate.js';
 
@@ -34,12 +34,55 @@ export function dashes(hash, y) {
 export const TRAIL = 22, STEP = 0.022, RAD = 1.3;
 export const dot = (j) => Math.max(0.5, RAD - j * 0.035);
 
-// A request on its way in: s from 0 to 1 spirals from outside the ring to its rule; 1 to 2 passes into its row.
+// A request on its way in: s from 0 to 1 runs round the outside of the rail, inside the ring of names, and settles into
+// its rule, so a light never crosses a label; 1 to 2 passes into its row.
 export function spiral(ang, row, s) {
   if (s <= 1) {
-    const rad = U.arc * (1.5 - 0.5 * s), t = ang - (1 - s) * 1.1 * Math.PI;
+    const rad = U.arc * (1.12 - 0.12 * s * s), t = ang - (1 - s) * 1.1 * Math.PI;
     return [rad * Math.cos(t), rad * Math.sin(t)];
   }
   const q = s - 1, rad = U.arc * (1 - q) * 0.98, t = ang + q * 0.7 * Math.PI, w = q * q;
   return [rad * Math.cos(t) * (1 - w), rad * Math.sin(t) * (1 - w) + row * w];
 }
+
+// The barrel: one ring per signed entry, newest at the bezel. An allowed entry is a flush knurled band, a held one a
+// band sunk below the body in the hold tone, and a refusal, or an entry the reader rewrote, a proud collar carrying an
+// accent inlay. ring.js builds the live barrel from these two functions and scripts/check-ring.mjs checks them against
+// a signed record, so the barrel cannot show an accent the record does not hold.
+export const MAT = { BODY: 0, CHAMFER: 1, KNURL: 2, INLAY: 3, WALL: 4, HOLD: 5, COLLAR: 6 };
+export const BARREL = { R: 94, core: 80, len: 210 };
+export const bandOf = (e) => (e.broken || tone(e.decision) === 'deny' ? 'deny' : tone(e.decision) === 'hold' ? 'hold' : 'allow');
+const WEIGHT = { allow: 1.35, hold: 1, deny: 0.95 };
+
+export function barrelPlan(entries, len = BARREL.len) {
+  const kinds = entries.map(bandOf);
+  const unit = len / Math.max(1, kinds.reduce((s, k) => s + WEIGHT[k], 0));
+  const bands = [];
+  let z = 0;
+  for (let i = entries.length - 1; i >= 0; i--) {
+    const w = unit * WEIGHT[kinds[i]];
+    bands.push({ seq: entries[i].seq, kind: kinds[i], z, w });
+    z -= w;
+  }
+  return { unit, bands, length: -z };
+}
+
+// One band as a profile of [radius, z, material, ambient occlusion] points from z 0 back to -w. Each band stands on
+// its own walls, which run down into the core, so bands can part and collars lift without opening a hole at the foot.
+export function bandProfile(kind, w, R = BARREL.R) {
+  const { BODY, CHAMFER, KNURL, INLAY, HOLD, COLLAR } = MAT;
+  const D = BARREL.core - 3, g = Math.min(0.45, w * 0.07), c = Math.min(1.1, w * 0.15);
+  if (kind === 'deny') return [
+    [D, -g, BODY, 0.3], [R + 1.4, -g, CHAMFER, 0.55], [R + 3, -g - c, COLLAR, 1], [R + 3, -w * 0.36, INLAY, 1],
+    [R + 3, -w * 0.64, COLLAR, 1], [R + 3, -w + g + c, CHAMFER, 1], [R + 1.4, -w + g, BODY, 0.55], [D, -w + g, BODY, 0.3],
+  ];
+  if (kind === 'hold') return [
+    [D, -g, BODY, 0.3], [R - 3.2, -g, HOLD, 0.5], [R - 3.2, -w / 2, HOLD, 0.85], [R - 3.2, -w + g, BODY, 0.5], [D, -w + g, BODY, 0.3],
+  ];
+  return [
+    [D, -g, BODY, 0.3], [R - 1.3, -g, CHAMFER, 0.55], [R, -g - c, KNURL, 0.9], [R, -w + g + c, CHAMFER, 0.9], [R - 1.3, -w + g, BODY, 0.55], [D, -w + g, BODY, 0.3],
+  ];
+}
+
+// The accent a profile carries: the number of its edges cut in the inlay
+export const inlays = (pts) => pts.slice(0, -1).filter((p) => p[2] === MAT.INLAY).length;

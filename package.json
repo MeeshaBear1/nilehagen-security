@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "pages": "node scripts/build-site.mjs",
-    "check": "node assets/gate.js --check",
+    "check": "node assets/gate.js --check && node scripts/check-ring.mjs",
     "preview": "node scripts/serve.mjs"
   }
 }

@@ -28,13 +28,25 @@ if (consoleEl) {
     .catch((e) => { window.__gateError = String(e); consoleEl.dataset.failed = 'true'; });
 }
 
-// the console arrives as the barrel leaves: one frame lifts into place, synced to the scroll
+// the console arrives as the barrel leaves: one frame lifts into place, seeked from the section's own position on every
+// scroll, so a jump (a link, a key, a restored scroll) lands on the finished state. anime's onScroll observer skipped
+// those jumps and left the console dimmed and scaled under the record.
 if (!reduce && consoleEl) {
-  import('./vendor/anime.esm.min.js').then(({ createTimeline, onScroll }) => {
+  import('./vendor/anime.esm.min.js').then(({ createTimeline }) => {
     const frame = consoleEl.querySelector('.gate-frame');
     if (!frame) return;
-    const tl = createTimeline({ defaults: { ease: 'outCubic' }, autoplay: onScroll({ target: consoleEl, enter: 'bottom top', leave: 'top top', sync: true }) });
+    const tl = createTimeline({ defaults: { ease: 'outCubic' }, autoplay: false });
     tl.add(frame, { translateY: ['16vh', '0vh'], scale: [0.95, 1], opacity: [0.3, 1], duration: 1000 }, 0);
+    let queued = false;
+    const sync = () => {
+      queued = false;
+      const k = Math.min(1, Math.max(0, (innerHeight - consoleEl.getBoundingClientRect().top) / innerHeight));
+      tl.seek(k * tl.duration);
+    };
+    const ask = () => { if (!queued) { queued = true; requestAnimationFrame(sync); } };
+    addEventListener('scroll', ask, { passive: true });
+    addEventListener('resize', ask);
+    sync();
   }).catch(() => {});
 }
 

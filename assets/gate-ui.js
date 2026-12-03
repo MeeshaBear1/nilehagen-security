@@ -76,6 +76,7 @@ export async function mountGate(root, { opening = true } = {}) {
     b.addEventListener('click', () => {
       ledger.tamper(e.seq, 'decision', flip);
       edited.add(e.seq);
+      check.toggleAttribute('data-armed', true);
       renderRecord();
       emit('tamper', { seq: e.seq });
       say(`Entry ${e.seq} now reads ${LABELS[flip]}. Its hash and signature are unchanged. Check the record.`);
@@ -176,6 +177,8 @@ export async function mountGate(root, { opening = true } = {}) {
   }
 
   const agents = [...new Set(REQUESTS.map((r) => r.agent))];
+  // only an agent that spends money is asked for an amount: the ones whose own requests carry one
+  const spends = new Set(REQUESTS.filter((r) => r.amount != null || r.cost != null).map((r) => r.agent));
   const form = el('form', { class: 'own', novalidate: '' });
   const field = (label, control) => { const w = el('label'); w.append(el('span', {}, label), control); return w; };
   const pickAgent = el('select', { name: 'agent' });
@@ -183,7 +186,11 @@ export async function mountGate(root, { opening = true } = {}) {
   const what = el('input', { type: 'text', name: 'what', maxlength: '80', autocomplete: 'off', spellcheck: 'false' });
   const sum = el('input', { type: 'number', name: 'amount', min: '0', step: '1', inputmode: 'numeric' });
   const send = el('button', { type: 'submit', class: 'door' }, 'Send to the Gate');
-  form.append(el('p', { class: 'own-legend' }, 'Your own request'), field('Agent', pickAgent), field('What it asks', what), field('Amount in dollars', sum), send);
+  const amount = field('Amount in dollars', sum);
+  const fitAmount = () => { amount.hidden = !spends.has(pickAgent.value); if (amount.hidden) sum.value = ''; };
+  pickAgent.addEventListener('change', fitAmount);
+  fitAmount();
+  form.append(field('Agent', pickAgent), field('What it asks', what), amount, send);
   form.addEventListener('submit', async (ev) => {
     ev.preventDefault();
     if (!what.value.trim()) { what.focus(); return say('Write what the agent asks for, then send it.', 'fail'); }
@@ -191,9 +198,12 @@ export async function mountGate(root, { opening = true } = {}) {
     say(`Your request is signed as entry ${entry.seq}. Anything the eight rules do not name is refused.`);
     what.value = '';
   });
-  $(root, '.gate-requests').append(form);
+  const own = el('details', { class: 'own-wrap' });
+  own.append(el('summary', {}, 'Your own request'), form);
+  $(root, '.gate-head').append(own);
 
-  $(root, '[data-gate-check]').addEventListener('click', async () => {
+  const check = $(root, '[data-gate-check]');
+  check.addEventListener('click', async () => {
     const broken = await ledger.verify();
     emit('check', broken);
     body.querySelectorAll('tr').forEach((tr) => delete tr.dataset.broken);
@@ -227,6 +237,7 @@ export async function mountGate(root, { opening = true } = {}) {
     signer = await makeSigner();
     ledger = new Ledger(signer);
     edited.clear();
+    check.removeAttribute('data-armed');
     algOut.textContent = signer.alg;
     renderRecord();
     verdict.replaceChildren();
