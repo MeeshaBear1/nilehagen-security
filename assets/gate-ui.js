@@ -52,17 +52,19 @@ export async function mountGate(root, { opening = true } = {}) {
 
   let signer = await makeSigner();
   let ledger = new Ledger(signer);
-  const edited = new Set();
+  const edited = new Set(), editing = new Set();
+  let checked = null; // the last check's first broken link, until the record changes again
   algOut.textContent = signer.alg;
 
   function row(e) {
     const tr = el('tr', { 'data-seq': String(e.seq) });
-    if (edited.has(e.seq)) tr.dataset.edited = 'true';
+    const act = el('td', {}, e.action);
+    if (e.amount != null) act.append(' ', el('span', { class: 'amt' }, `$${e.amount.toLocaleString('en-US')}`));
     tr.append(
       el('td'),
       el('td', { class: 'dyn', 'data-text': clock(e.at) }),
       el('td', {}, e.agent),
-      el('td', {}, e.action),
+      act,
       el('td', { 'data-decision': e.decision }, LABELS[e.decision] || e.decision),
       el('td', { class: 'mono dyn', title: e.hash, 'data-text': short(e.hash) }),
       el('td', { class: 'mono dyn', title: e.sig, 'data-text': short(e.sig) }),
@@ -70,45 +72,104 @@ export async function mountGate(root, { opening = true } = {}) {
     const pick = el('button', { type: 'button', class: 'row-pick', 'aria-label': `Show the hash of entry ${e.seq}` }, String(e.seq));
     pick.addEventListener('click', () => { showReceipt(e); setActive(e.seq); });
     tr.firstChild.append(pick);
+    // Rewrite opens the entry for editing in its own row: the answer as a choice of three, and the amount where the
+    // entry carries one. A change leaves the hash and signature as they were signed, so the row reads "edited, not
+    // checked" until Check the Record finds it; Restore puts the signed entry back.
+    const open = editing.has(e.seq);
+    if (open) {
+      const pickAnswer = el('select', { class: 'row-edit', 'aria-label': `Answer for entry ${e.seq}` });
+      for (const d of new Set(['allow', 'hold', 'deny', e.decision])) pickAnswer.append(el('option', { value: d }, LABELS[d] || d));
+      pickAnswer.value = e.decision;
+      pickAnswer.addEventListener('change', () => edit(e.seq, 'decision', pickAnswer.value));
+      tr.children[4].replaceChildren(pickAnswer);
+      if (e.amount != null) {
+        const sum = el('input', { class: 'row-edit row-amount', type: 'number', min: '0', step: '1', inputmode: 'numeric', value: String(e.amount), 'aria-label': `Amount for entry ${e.seq}` });
+        sum.addEventListener('change', () => { const v = Number(sum.value); if (v >= 0) edit(e.seq, 'amount', v); });
+        tr.children[3].replaceChildren(e.action, ' $', sum);
+      }
+    }
+    // an edited entry says so in a neutral tone until a check reads it; the check turns the entry it breaks at red, and
+    // the line under it gives the reason (renderRecord)
+    const hit = checked && checked.seq === e.seq;
+    if (edited.has(e.seq) || hit) tr.dataset.edited = 'true';
+    if (hit) tr.dataset.broken = 'true';
+    else if (edited.has(e.seq)) tr.children[4].append(el('small', { class: 'row-tag' }, 'edited, not checked'));
     const cell = el('td');
-    // Rewrite changes the answer and leaves the hash and signature as they were; Restore puts the signed entry back
-    const flip = e.decision === 'allow' || e.decision === 'approved' ? 'deny' : 'allow';
-    const undo = edited.has(e.seq);
-    const b = el('button', { type: 'button', class: 'gate-rewrite', 'aria-label': undo ? `Restore entry ${e.seq} as it was signed` : `Rewrite entry ${e.seq} as ${LABELS[flip].toLowerCase()}` }, undo ? 'Restore' : 'Rewrite');
+    const undo = open || edited.has(e.seq);
+    const b = el('button', { type: 'button', class: 'gate-rewrite', 'aria-label': undo ? `Restore entry ${e.seq} as it was signed` : `Rewrite entry ${e.seq}` }, undo ? 'Restore' : 'Rewrite');
     b.addEventListener('click', () => {
       if (undo) {
         ledger.restore(e.seq);
-        edited.delete(e.seq);
+        editing.delete(e.seq);
+        changed(e.seq, 'restore');
         say(`Entry ${e.seq} reads as it was signed again. Check the record.`);
+        $(body, `tr[data-seq="${e.seq}"] .gate-rewrite`)?.focus({ preventScroll: true });
       } else {
-        ledger.tamper(e.seq, 'decision', flip);
-        edited.add(e.seq);
-        say(`Entry ${e.seq} now reads ${LABELS[flip]}. Its hash and signature are unchanged. Check the record.`);
+        editing.add(e.seq);
+        renderRecord();
+        $(body, `tr[data-seq="${e.seq}"] .row-edit`)?.focus({ preventScroll: true });
       }
-      check.toggleAttribute('data-armed', edited.size > 0);
-      renderRecord();
-      $(body, `tr[data-seq="${e.seq}"] .gate-rewrite`)?.focus({ preventScroll: true });
-      emit(undo ? 'restore' : 'tamper', { seq: e.seq, edits: edited.size });
     });
     cell.append(b);
     tr.append(cell);
     return tr;
   }
-  function renderRecord() { body.replaceChildren(...ledger.entries.map(row)); if (active) setActive(active); }
+  // one field of one past entry, rewritten by the reader; an entry edited back to what was signed is restored
+  const differs = (seq) => JSON.stringify(ledger.entries.find((x) => x.seq === seq)) !== JSON.stringify(ledger.signedAs(seq));
+  function edit(seq, field, value) {
+    ledger.tamper(seq, field, value);
+    if (!differs(seq)) ledger.restore(seq);
+    const now = ledger.entries.find((x) => x.seq === seq);
+    changed(seq, differs(seq) ? 'tamper' : 'restore');
+    const reads = field === 'amount' ? `$${now.amount.toLocaleString('en-US')}` : LABELS[now.decision];
+    say(differs(seq) ? `Entry ${seq} now reads ${reads}. Its hash and signature are unchanged. Check the record.` : `Entry ${seq} reads as it was signed again. Check the record.`);
+    $(body, `tr[data-seq="${seq}"] .row-edit${field === 'amount' ? '.row-amount' : ''}`)?.focus({ preventScroll: true });
+  }
+  // the record changed since the last check: the check's finding no longer stands, and the ring hears which entry
+  function changed(seq, type) {
+    if (differs(seq)) edited.add(seq); else edited.delete(seq);
+    checked = null;
+    check.toggleAttribute('data-armed', edited.size > 0);
+    renderRecord();
+    emit(type, { seq, edits: edited.size });
+  }
+  // the record's rows, and under the entry a check broke at, one line with the reason, the height of a row, so the
+  // table still scrolls a whole row at a time
+  function renderRecord() {
+    const out = [];
+    for (const e of ledger.entries) {
+      out.push(row(e));
+      if (checked && checked.seq === e.seq) {
+        const why = el('tr', { class: 'row-why' });
+        why.append(el('td', { colspan: '8' }, `Broken here: ${checked.reason}.`));
+        out.push(why);
+      }
+    }
+    body.replaceChildren(...out);
+    if (active) setActive(active);
+  }
   let active = 0;
   function setActive(seq, key) {
     active = seq;
     body.querySelectorAll('tr[data-active]').forEach((tr) => delete tr.dataset.active);
     const tr = $(body, `tr[data-seq="${seq}"]`);
-    if (tr) { tr.dataset.active = 'true'; wrap.scrollTop = Math.max(0, tr.offsetTop - wrap.clientHeight + tr.offsetHeight * 2); }
+    if (tr) { tr.dataset.active = 'true'; show(tr); }
     if (key !== undefined) list.querySelectorAll('button').forEach((b) => b.toggleAttribute('data-active', b.dataset.key === key));
   }
-  // a new entry joins the end of the table, and the table scrolls inside its own frame to show it
+  // the table scrolls inside its own frame, never the page, until the row stands whole in it: rows snap to the top of
+  // the frame, which is a whole number of rows tall, so no row is ever cut
+  function show(tr) {
+    const end = tr.nextElementSibling?.classList.contains('row-why') ? tr.nextElementSibling : tr;
+    const head = wrap.querySelector('thead')?.offsetHeight || 0, top = tr.offsetTop, bottom = end.offsetTop + end.offsetHeight;
+    if (top - head < wrap.scrollTop) wrap.scrollTop = top - head;
+    else if (bottom > wrap.scrollTop + wrap.clientHeight) wrap.scrollTop = bottom - wrap.clientHeight;
+  }
+  // a new entry joins the end of the table, and the table scrolls to show it
   function addRow(e) {
     const tr = row(e);
     tr.dataset.fresh = 'true';
     body.append(tr);
-    wrap.scrollTop = wrap.scrollHeight;
+    show(tr);
   }
 
   function say(text, tone = 'info') {
@@ -139,7 +200,7 @@ export async function mountGate(root, { opening = true } = {}) {
     go.addEventListener('click', () => {
       const pickBtn = $(body, `tr[data-seq="${entry.seq}"] .row-pick`);
       if (!pickBtn) return;
-      pickBtn.closest('tr').scrollIntoView({ block: 'nearest' });
+      show(pickBtn.closest('tr'));
       pickBtn.focus({ preventScroll: true });
     });
     p.append(go, '.');
@@ -190,7 +251,8 @@ export async function mountGate(root, { opening = true } = {}) {
     const li = el('li');
     const b = el('button', { type: 'button', 'data-key': r.key, 'aria-label': `${r.agent} asks: ${r.label}` });
     b.append(el('span', { class: 'gate-agent' }, r.agent), el('span', { class: 'gate-label' }, r.label));
-    b.addEventListener('click', () => ask(r));
+    // where the answer sits below the requests (a phone, a narrow window), it is brought into view with the tap
+    b.addEventListener('click', async () => { await ask(r); verdict.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); });
     li.append(b);
     list.append(li);
   }
@@ -225,15 +287,15 @@ export async function mountGate(root, { opening = true } = {}) {
   check.addEventListener('click', async () => {
     const broken = await ledger.verify();
     emit('check', broken);
-    body.querySelectorAll('tr').forEach((tr) => delete tr.dataset.broken);
+    checked = broken;
+    editing.clear();
+    renderRecord();
     if (!ledger.entries.length) return say('The record is empty. Send a request through the gate first.');
     const key = await ledger.publicKey();
     if (!broken) {
       showReceipt(ledger.entries[ledger.entries.length - 1], key);
       return say(`Every link holds: ${ledger.entries.length} entries, signed with ${signer.alg} in this browser.`, 'ok');
     }
-    const tr = $(body, `tr[data-seq="${broken.seq}"]`);
-    if (tr) tr.dataset.broken = 'true';
     setActive(broken.seq);
     const bad = ledger.entries.find((x) => x.seq === broken.seq);
     if (bad) showReceipt(bad, key);
@@ -256,7 +318,7 @@ export async function mountGate(root, { opening = true } = {}) {
   $(root, '[data-gate-reset]').addEventListener('click', async () => {
     signer = await makeSigner();
     ledger = new Ledger(signer);
-    edited.clear();
+    edited.clear(); editing.clear(); checked = null;
     check.removeAttribute('data-armed');
     algOut.textContent = signer.alg;
     renderRecord();

@@ -18,7 +18,7 @@
 @media (prefers-reduced-motion: reduce) { @view-transition { navigation: none; } }
 
 *, *::before, *::after { box-sizing: border-box; }
-html { color-scheme: dark; background: var(--ground); scroll-padding-top: 96px; -webkit-text-size-adjust: 100%; }
+html { color-scheme: dark; background: var(--ground); scroll-padding-top: 80px; -webkit-text-size-adjust: 100%; }
 body {
   margin: 0; background: var(--ground); color: var(--ink);
   font-family: var(--font-text); font-size: var(--step-0); line-height: 1.6;
@@ -49,6 +49,12 @@ p { margin: 0 0 var(--space-2); max-width: 64ch; text-wrap: pretty; }
 .band { position: fixed; z-index: 45; inset: 0 0 auto; height: 80px; background: var(--ground); border-bottom: 1px solid transparent; pointer-events: none; transition: background-color 0.2s linear, border-color 0.2s linear; }
 html[data-scrolled] .band { border-bottom-color: var(--rule); }
 html[data-band="light"] .band { background: var(--ground-2); border-bottom-color: var(--rule-on-light); }
+/* over a light chapter the pill takes the light treatment too, so the band and the pill read as one strip */
+html[data-band="light"] .pill { background: color-mix(in srgb, #fff 88%, transparent); border-color: var(--rule-on-light); color: var(--ink-on-light); }
+html[data-band="light"] .pill-label { color: var(--ink-dim-on-light); }
+html[data-band="light"] .pill button { color: var(--ink-on-light); border-color: var(--rule-on-light); }
+html[data-band="light"] .pill button:hover { border-color: var(--ink-on-light); }
+html[data-band="light"] .pill :focus-visible { outline-color: var(--ink-on-light); }
 .pill {
   position: fixed; z-index: 50; top: 12px; left: 50%; translate: -50% 0; pointer-events: auto;
   width: min(520px, calc(100% - 2 * var(--gutter))); min-height: 44px;
@@ -106,14 +112,20 @@ main { display: block; }
 /* the pinned layer is drawing only (aria-hidden, no pointer, z-index 0), so it is a scene behind the page, never chrome */
 .stage-pin { position: relative; z-index: 0; pointer-events: none; height: 100vh; height: 100svh; overflow: hidden; }
 @media (prefers-reduced-motion: no-preference) {
-  html.js .stage:not([data-still]) { height: 220vh; height: 220svh; }
+  /* 120vh of turn, then 30vh where the open barrel holds while the console rises under it (HOLD in ring.js), so at 1800
+     the console stands whole under the band */
+  html.js .stage:not([data-still]) { height: 250vh; height: 250svh; }
   html.js .stage:not([data-still]) .stage-pin { position: sticky; top: 0; }
 /* the console rises over the lower part of the pinned screen as the barrel leaves, so no screen stands empty */
 html.js .stage:not([data-still]) + .gate { position: relative; z-index: 1; margin-top: -40vh; margin-top: -40svh; }
 }
-.stage-copy { position: absolute; z-index: 2; left: var(--gutter); top: clamp(7rem, 19vh, 11rem); width: min(30rem, 31vw); }
+.stage-copy { position: absolute; z-index: 2; left: var(--gutter); top: clamp(7rem, 19vh, 11rem); width: min(27rem, 28vw); }
 .stage h1 { font-size: clamp(2.4rem, 0.9rem + 3vw, 4.1rem); line-height: 1.02; }
-.stage-line { margin: 1.25rem 0 0; font-size: var(--step-1); line-height: 1.35; color: var(--ink-dim); max-width: 24ch; }
+.stage-line { margin: 1.25rem 0 0; font-size: var(--step-1); line-height: 1.35; color: var(--ink-dim); max-width: 21ch; }
+/* the key to the notch: the one mark on the ring that is not a rule, explained once, off the perimeter */
+.stage-key { display: flex; align-items: baseline; gap: 0.6em; margin: 0.9rem 0 0; font-size: var(--step--1); color: var(--ink-dim); max-width: 34ch; }
+.stage-key::before, .readout [data-notch]::before { content: ""; flex: none; display: inline-block; width: 10px; height: 8px; background: var(--accent); clip-path: polygon(0 0, 100% 0, 50% 100%); }
+.readout [data-notch]::before { margin-right: 0.45em; }
 /* the poster: the resting frame of the rendered ring, under the live canvas until its first frame, and in its place
    under reduced motion or without WebGL. The labels sit over it; ring.js moves them with the live ring. */
 /* the ring sits a little low and a little smaller than the screen allows, so the top name clears the chapter pill */
@@ -123,30 +135,40 @@ html.js .stage:not([data-still]) + .gate { position: relative; z-index: 1; margi
 .stage[data-live] .ring-live { display: block; }
 .stage[data-live] .ring-poster { opacity: 0; }
 .ring-labels { z-index: 3; list-style: none; margin: 0; padding: 0; pointer-events: none; }
-.ring-labels li { position: absolute; translate: 0 -50%; }
+.ring-labels li { position: absolute; width: max-content; translate: 0 -50%; }
 .ring-labels li[data-side="end"] { translate: -100% -50%; }
 .ring-labels li[data-side="top"] { translate: -50% -100%; }
 .ring-labels li[data-side="bottom"] { translate: -50% 0; }
-.ring-labels li:nth-child(1) { left: 67.3%; top: 7.1%; }
-.ring-labels li:nth-child(2) { left: 92.7%; top: 32.4%; }
-.ring-labels li:nth-child(3) { left: 92.4%; top: 67.6%; }
-.ring-labels li:nth-child(4) { left: 67.5%; top: 91.3%; }
-.ring-labels li:nth-child(5) { left: 33.4%; top: 90.8%; }
-.ring-labels li:nth-child(6) { left: 9.1%; top: 67.1%; }
-.ring-labels li:nth-child(7) { left: 7.9%; top: 32.9%; }
-.ring-labels li:nth-child(8) { left: 31.7%; top: 7.7%; }
-.ring-labels li:nth-child(9) { left: 49.3%; top: 3.8%; }
-/* a phone and reduced motion show the three-quarter still (ring-poster-34.webp), so the names sit where that pose puts them */
-@media (prefers-reduced-motion: reduce), (max-width: 767px) {
-  .ring-labels li:nth-child(1) { left: 53.5%; top: 11.8%; }
-  .ring-labels li:nth-child(2) { left: 85.8%; top: 34.7%; }
-  .ring-labels li:nth-child(3) { left: 93.3%; top: 65.6%; }
-  .ring-labels li:nth-child(4) { left: 75.3%; top: 83.2%; }
-  .ring-labels li:nth-child(5) { left: 46.4%; top: 81.3%; }
-  .ring-labels li:nth-child(6) { left: 20.8%; top: 63.3%; }
-  .ring-labels li:nth-child(7) { left: 9.5%; top: 37.1%; }
-  .ring-labels li:nth-child(8) { left: 21.0%; top: 14.5%; }
-  .ring-labels li:nth-child(9) { left: 35.5%; top: 9.8%; }
+.ring-labels li:nth-child(1) { left: 67.0%; top: 7.9%; }
+.ring-labels li:nth-child(2) { left: 91.3%; top: 32.9%; }
+.ring-labels li:nth-child(3) { left: 91.1%; top: 66.9%; }
+.ring-labels li:nth-child(4) { left: 67.4%; top: 90.6%; }
+.ring-labels li:nth-child(5) { left: 33.7%; top: 90.2%; }
+.ring-labels li:nth-child(6) { left: 10.3%; top: 66.5%; }
+.ring-labels li:nth-child(7) { left: 9.3%; top: 33.3%; }
+.ring-labels li:nth-child(8) { left: 32.2%; top: 8.4%; }
+/* the names stand where the live ring places them (placeAt in ring.js, measured by build/review/poster.mjs): reduced
+   motion on a wide screen shows the three-quarter still (ring-poster-34.webp) with its names, a phone the same still with
+   numbered badges measured at the phone's own clearance */
+@media (prefers-reduced-motion: reduce) and (min-width: 768px) {
+  .ring-labels li:nth-child(1) { left: 54.8%; top: 4.3%; translate: 0 -50%; }
+  .ring-labels li:nth-child(2) { left: 91.1%; top: 31.8%; translate: 0 -50%; }
+  .ring-labels li:nth-child(3) { left: 92.5%; top: 64.4%; translate: 0 -50%; }
+  .ring-labels li:nth-child(4) { left: 76.6%; top: 83.7%; translate: 0 -50%; }
+  .ring-labels li:nth-child(5) { left: 46.5%; top: 83.1%; translate: -100% -50%; }
+  .ring-labels li:nth-child(6) { left: 19.2%; top: 63.6%; translate: -100% -50%; }
+  .ring-labels li:nth-child(7) { left: 9.4%; top: 36.2%; translate: -100% -50%; }
+  .ring-labels li:nth-child(8) { left: 21.8%; top: 14.3%; translate: -100% -50%; }
+}
+@media (max-width: 767px) {
+  .ring-labels li:nth-child(1) { left: 55.0%; top: 1.6%; }
+  .ring-labels li:nth-child(2) { left: 94.3%; top: 30.4%; }
+  .ring-labels li:nth-child(3) { left: 95.2%; top: 65.3%; }
+  .ring-labels li:nth-child(4) { left: 78.4%; top: 86.0%; }
+  .ring-labels li:nth-child(5) { left: 46.2%; top: 86.7%; }
+  .ring-labels li:nth-child(6) { left: 15.4%; top: 65.3%; }
+  .ring-labels li:nth-child(7) { left: 6.2%; top: 35.1%; }
+  .ring-labels li:nth-child(8) { left: 20.5%; top: 12.5%; }
 }
 /* on a wide screen the three-quarter still lets the barrel's stub reach behind the upper names, so each name carries the ground */
 @media (prefers-reduced-motion: reduce) and (min-width: 768px) {
@@ -159,12 +181,10 @@ html.js .stage:not([data-still]) + .gate { position: relative; z-index: 1; margi
 }
 li[data-side="end"] .rule-tag { flex-direction: row-reverse; }
 /* a rule's mark is a hollow diamond in its tone, so it never reads as one of the filled beads the live ring stops at a
-   rule; the notch carries a solid wedge pointing at the notch, and no number on a phone, because it is not a rule */
+   rule */
 .rule-tag::before { content: ""; flex: none; width: 7px; height: 7px; rotate: 45deg; border: 1.5px solid var(--ink-dim); border-radius: 1px; }
 li[data-tone="deny"] .rule-tag::before { border-color: var(--accent); }
 li[data-tone="hold"] .rule-tag::before { border-color: var(--hold); }
-.ring-labels .notch-tag { color: var(--ink); }
-.ring-labels .notch-tag::before { width: 10px; height: 8px; rotate: none; border: 0; border-radius: 0; background: var(--accent); clip-path: polygon(0 0, 100% 0, 50% 100%); }
 button.rule-tag { cursor: pointer; transition: color 0.15s linear, background-color 0.15s linear; }
 button.rule-tag:hover, button.rule-tag:focus-visible { color: var(--ink); background: color-mix(in srgb, var(--surface-2) 80%, transparent); }
 .readout {
@@ -176,19 +196,22 @@ button.rule-tag:hover, button.rule-tag:focus-visible { color: var(--ink); backgr
 .readout output, .readout code { font: inherit; color: var(--ink); }
 .readout code { grid-column: 1 / -1; color: var(--ink-dim); letter-spacing: 0.04em; }
 .readout [data-ro-tick] { display: none; }
+/* the readout keeps one size whatever entry it names, so it holds still as entries land */
+.readout [data-ro-rule] { min-width: 25ch; }
 .readout [data-tone="deny"] { color: var(--accent); }
 .readout [data-tone="hold"] { color: var(--hold); }
 .readout [data-tone="allow"], .readout [data-tone="ink"] { color: var(--allow); }
 
 
 /* chapter two: the console, where the reader runs the gate and rewrites its record */
-.gate { padding: var(--space-4) var(--gutter) var(--space-5); }
+.gate { padding: var(--space-4) var(--gutter) var(--space-5); background: var(--ground); }
 /* one workbench in one screen: the heading and the two steps on top, each step heading its own column, then the
    requests and the answer on the left and the record and its check on the right, so a click is seen to land */
 .gate-intro, .gate-grid { display: grid; grid-template-columns: minmax(0, 9fr) minmax(0, 15fr); column-gap: clamp(1.5rem, 3vw, 3.5rem); }
 .gate-intro { row-gap: var(--space-2); align-items: end; margin: 0 0 var(--space-2); }
 .gate-intro h2 { font-size: clamp(2.2rem, 1.2rem + 2.4vw, 3.4rem); line-height: 1.02; text-wrap: balance; }
 .gate-intro .lede { font-size: var(--step-0); line-height: 1.5; color: var(--ink-dim); max-width: 68ch; }
+.gate-lede > p:last-child { margin-bottom: 0; }
 .gate-steps { grid-column: 1 / -1; list-style: none; margin: 0; padding: var(--space-2) 0 0; border-top: 1px solid var(--rule); display: grid; grid-template-columns: subgrid; counter-reset: step; }
 .gate-steps li { counter-increment: step; display: flex; align-items: center; gap: 0.75rem; font-size: var(--step-0); font-weight: 600; line-height: 1.3; color: var(--ink); }
 .gate-steps li::before { content: counter(step); flex: none; display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 50%; border: 1px solid var(--ink-dim); font: 700 0.95rem/1 var(--font-hash); color: var(--ink); }
@@ -253,7 +276,13 @@ button.rule-tag:hover, button.rule-tag:focus-visible { color: var(--ink); backgr
 td[data-decision="deny"] { color: var(--accent); font-weight: 600; background: color-mix(in srgb, var(--accent) 10%, transparent); }
 td[data-decision="allow"], td[data-decision="approved"] { color: var(--allow); font-weight: 600; }
 td[data-decision="hold"] { color: var(--hold); font-weight: 600; outline: 1px dashed var(--hold); outline-offset: -4px; }
-tr[data-edited] td[data-decision] { text-decoration: underline wavy var(--accent); text-underline-offset: 4px; }
+tr[data-edited] td[data-decision] { color: var(--ink); background: transparent; outline: 0; }
+.row-tag { display: block; max-width: 13rem; margin-top: 0.15rem; font: 500 0.66rem/1.15 var(--font-text); letter-spacing: 0.01em; color: var(--ink-dim); white-space: normal; }
+.record-wrap tr.row-why td { white-space: normal; font-size: 0.85rem; font-weight: 600; color: var(--accent); background: color-mix(in srgb, var(--accent) 9%, transparent); box-shadow: inset 4px 0 0 var(--accent); }
+.row-edit { font: inherit; font-size: 0.85rem; color: var(--ink); background: var(--surface-2); border: 1px solid var(--ink-dim); border-radius: 4px; min-height: 26px; padding: 0 0.3rem; }
+.row-edit:hover, .row-edit:focus-visible { border-color: var(--ink); }
+.row-amount { width: 6.5rem; font-family: var(--font-hash); }
+.amt { font-family: var(--font-hash); font-size: 0.84rem; color: var(--ink-dim); }
 tr[data-broken] { background: color-mix(in srgb, var(--accent) 22%, transparent); }
 tr[data-broken] td:first-child { box-shadow: inset 4px 0 0 var(--accent); }
 .record-wrap tr[data-broken] td { background: color-mix(in srgb, var(--accent) 16%, transparent); }
@@ -265,19 +294,22 @@ tr[data-broken] td:first-child { box-shadow: inset 4px 0 0 var(--accent); }
 }
 .gate-rewrite:hover { border-color: var(--ink); background: color-mix(in srgb, var(--ink) 12%, var(--surface-2)); }
 .gate-rewrite:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-tr[data-edited] .gate-rewrite { border-color: var(--accent); color: var(--accent); }
+tr[data-edited] .gate-rewrite { border-color: var(--ink); }
 .row-pick { font: inherit; font-family: var(--font-hash); color: var(--ink); background: transparent; border: 1px solid transparent; border-radius: var(--radius); min-width: 2.75rem; min-height: 44px; cursor: pointer; transition: border-color 0.125s linear, background-color 0.125s linear; }
 .row-pick:hover { border-color: var(--ink-dim); background: var(--surface-2); }
 .gate-jump { font: inherit; color: inherit; background: transparent; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-decoration-color: var(--ink-dim); text-underline-offset: 3px; }
 .gate-jump:hover { color: var(--ink); text-decoration-color: var(--ink); }
 .gate-rewrite:active, .row-pick:active { translate: 0 1px; }
-.gate-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); margin-top: var(--space-2); }
+.gate-foot { display: grid; gap: 0.6rem; margin-top: var(--space-2); }
+/* the check and its verdict share one line, so the answer lands beside the button that asked for it */
+.gate-verify { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; }
+.gate-controls { align-items: center; gap: 0.5rem 0.75rem; }
 /* the check stays a plain door until the reader rewrites an entry; then the record is broken, and it takes the accent */
 [data-gate-check][data-armed] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 [data-gate-check][data-armed]:hover { background: color-mix(in srgb, var(--accent) 86%, white); }
 .gate-foot .signing { font-size: var(--step--1); color: var(--ink-dim); margin: 0; }
 .gate-foot [data-gate-check] { font-size: var(--step-0); padding: 0.6rem 1.4rem; min-height: 48px; }
-[data-gate-status] { font-size: var(--step--1); margin: var(--space-1) 0 0; min-height: 1.6em; }
+[data-gate-status] { flex: 1 1 18rem; font-size: var(--step--1); margin: 0; }
 [data-gate-status][data-tone="fail"] { color: var(--accent); font-weight: 600; }
 [data-gate-status][data-tone="ok"] { color: var(--allow); font-weight: 600; }
 #gate:not([data-live]) .gate-controls { display: none; }
@@ -327,7 +359,21 @@ tr[data-edited] .gate-rewrite { border-color: var(--accent); color: var(--accent
 .light .tile small { color: var(--ink-dim-on-light); }
 .light a { color: inherit; }
 .light h2, .light h3 { color: var(--ink-on-light); }
-.chapter-inner:has(.parts) .chapter-head { position: static; }
+/* the parts chapter keeps its heading in view under the band while any of it is on screen. A sticky grid item is held
+   inside its own grid area, so the heading's area runs down past the parts to an empty last row that stands in for the
+   chapter's foot, and the heading only leaves with the last of the light ground */
+@media (min-width: 900px) {
+  .chapter:has(.parts) { padding-bottom: 0; overflow-x: clip; }
+  .chapter-inner:has(.parts) { grid-template-rows: auto auto calc(var(--space-6) - var(--space-3)); }
+  .chapter-inner:has(.parts) .chapter-head { grid-row: 1 / 4; grid-column: 1; top: 80px; z-index: 1; padding-block: 0.75rem var(--space-2); margin-top: -0.75rem; }
+  /* stuck, the heading carries a full-width strip of the light ground, so the parts pass under it whole; the intro beside
+     it stands above that strip */
+  .chapter-inner:has(.parts) .chapter-head h2 { margin-bottom: 0; }
+  .chapter-inner:has(.parts) .chapter-head > * { position: relative; }
+  .chapter-inner:has(.parts) .chapter-head::before { content: ""; position: absolute; inset: 0 -100vw; background: var(--ground-2); }
+  .chapter-inner:has(.parts) .chapter-body { position: relative; z-index: 2; }
+  .chapter-inner:has(.parts) .parts { grid-row: 2; }
+}
 
 /* the gate taken apart on a light ground */
 .parts { grid-column: 1 / -1; list-style: none; margin: var(--space-4) 0 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--space-3); }
@@ -355,8 +401,42 @@ tr[data-edited] .gate-rewrite { border-color: var(--accent); color: var(--accent
 a, .door, .tile { transition: color 0.15s linear, border-color 0.15s linear, text-decoration-color 0.15s linear, background-color 0.15s linear; }
 
 /* narrower screens: the record drops its agent, then its time, before it would scroll sideways */
-@media (max-width: 2000px) { .record-wrap th:nth-child(3), .record-wrap td:nth-child(3) { display: none; } }
-@media (max-width: 1300px) { .record-wrap th:nth-child(2), .record-wrap td:nth-child(2) { display: none; } }
+@media (max-width: 2000px) { .record-wrap th:nth-child(2), .record-wrap td:nth-child(2), .record-wrap th:nth-child(3), .record-wrap td:nth-child(3) { display: none; } }
+/* one workbench in one screen at 1440 by 900: under the band, the heading and both steps, eight requests, the answer,
+   seven whole rows of the record, the inspector, and the check with its verdict beside it (build/review/fit.mjs) */
+@media (min-width: 900px) {
+  .gate { padding-top: 0.5rem; }
+  .gate-frame { padding: 1rem 1.25rem 1.1rem; }
+  .gate-intro { row-gap: 0.75rem; margin-bottom: 0.75rem; }
+  .gate-intro h2 { font-size: clamp(2rem, 1rem + 1.6vw, 2.75rem); }
+  .gate-intro .lede { font-size: 0.95rem; line-height: 1.45; max-width: 88ch; margin-bottom: 0.35rem; }
+  .gate-steps { padding-top: 0.6rem; }
+  .gate-steps li::before { width: 1.75rem; height: 1.75rem; }
+  .gate-grid { row-gap: 0.75rem; }
+  .gate-head { gap: 0.7rem; }
+  [data-gate-requests] { gap: 0.4rem; }
+  [data-gate-requests] button { padding: 0.3rem 0.7rem; line-height: 1.25; }
+  .gate-agent { font-size: 0.74rem; }
+  .gate-label { font-size: 0.9rem; }
+  [data-gate-verdict] { padding: 0.55rem 1rem 0.65rem; }
+  [data-gate-verdict] p { margin-bottom: 0.25rem; }
+  .gate-why { font-size: 0.95rem; line-height: 1.4; }
+  .gate-rule { line-height: 1.35; }
+  .gate-decision { font-size: clamp(1.6rem, 1rem + 1.2vw, 2.2rem); }
+  .gate-review { margin-top: 0.5rem; }
+  .gate-instrument { display: grid; gap: 0.6rem; align-content: start; }
+  .receipt { margin: 0; }
+  .receipt dd { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .gate-foot { margin-top: 0; }
+  .gate-foot [data-gate-check] { min-height: 44px; padding-block: 0.45rem; }
+  .gate-controls .door { min-height: 36px; padding: 0.3rem 0.9rem; }
+  /* the record is exactly seven rows tall under its header, and it scrolls a row at a time, so no row is ever cut */
+  .record-wrap { max-height: calc(34px + 7 * 44px + 2px); scroll-snap-type: y mandatory; scroll-padding-top: 34px; }
+  .record-wrap th { height: 34px; padding-block: 0; }
+  .record-wrap tbody tr { height: 44px; scroll-snap-align: start; }
+  .record-wrap td { padding-block: 0.15rem; line-height: 1.1; }
+  .gate-rewrite, .row-pick { min-height: 34px; }
+}
 @media (max-width: 1240px) { .gate-grid { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 899px) {
   .stage-copy { top: 5.5rem; right: var(--gutter); width: auto; }
@@ -394,7 +474,6 @@ a, .door, .tile { transition: color 0.15s linear, border-color 0.15s linear, tex
   .ring-poster, .ring-labels { top: 55vh; top: 55svh; width: min(90vw, 52svh); }
   .ring-labels { counter-reset: tick; }
   .ring-labels li { counter-increment: tick; }
-  .ring-labels li.notch { counter-increment: none; }
   .ring-labels li[data-side] { translate: -50% -50%; }
   .ring-labels .rule-tag { font-size: 0; gap: 0; padding: 0; min-width: 44px; min-height: 44px; max-width: none; justify-content: center; }
   .ring-labels .rule-tag::before { display: none; }
@@ -406,14 +485,14 @@ a, .door, .tile { transition: color 0.15s linear, border-color 0.15s linear, tex
   .ring-labels li[data-tone="deny"] .rule-tag::after { color: var(--accent); }
   .ring-labels li[data-tone="hold"] .rule-tag::after { color: var(--hold); }
   .ring-labels li[data-on] .rule-tag::after { background: color-mix(in srgb, currentColor 24%, var(--ground)); scale: 1.15; }
-  .ring-labels .notch-tag::after { content: none; }
-  .ring-labels .notch-tag::before { display: block; width: 14px; height: 11px; }
-  .ring-labels li.notch[data-on] .notch-tag::before { scale: 1.25; }
   .readout {
     display: flex; flex-wrap: wrap; justify-content: center; gap: 0.15rem 0.6rem; left: var(--gutter); right: var(--gutter);
     top: calc(55svh + min(45vw, 26svh) + 0.4rem); bottom: auto; padding: 0.45rem 0.7rem; font-size: 0.75rem;
   }
-  .readout code { grid-column: auto; white-space: nowrap; }
+  /* one line of fixed height: the entry, its answer, the lit badge and its rule; the hash is in the console below */
+  .readout { flex-wrap: nowrap; align-items: center; height: 2.2rem; white-space: nowrap; overflow: hidden; }
+  .readout code { display: none; }
+  .readout [data-ro-rule] { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   /* the readout names the lit badge: its number, then the rule it stands for */
   .readout [data-ro-tick] { display: inline-grid; place-items: center; width: 1.4rem; height: 1.4rem; border-radius: 50%; border: 1px solid currentColor; font-size: 0.7rem; }
   .readout [data-ro-tick]:empty { display: none; }
@@ -436,14 +515,8 @@ a, .door, .tile { transition: color 0.15s linear, border-color 0.15s linear, tex
   .record-wrap tr[data-active] td { background: transparent; }
   .record-wrap tr[data-broken] { background: color-mix(in srgb, var(--accent) 18%, transparent); box-shadow: inset 4px 0 0 var(--accent); }
   .record-wrap tr[data-broken] td { background: transparent; }
-}
-/* on a phone the drawing fades as the stage scrolls away, before the barrel's top could reach the band */
-@supports (animation-timeline: view()) {
-  @media (max-width: 767px) and (prefers-reduced-motion: no-preference) {
-    html.js .stage:not([data-still]) { view-timeline: --stage block; }
-    html.js .stage:not([data-still]) .stage-pin { animation: pin-out linear both; animation-timeline: --stage; animation-range: exit 0% exit 22%; }
-    @keyframes pin-out { to { opacity: 0; } }
-  }
+  .record-wrap tr.row-why { display: block; padding: 0.5rem 0.75rem; background: color-mix(in srgb, var(--accent) 9%, transparent); box-shadow: inset 4px 0 0 var(--accent); }
+  .record-wrap tr.row-why td { display: block; background: transparent; box-shadow: none; }
 }
 @media (max-width: 767px) and (prefers-reduced-motion: no-preference) {
   html.js .stage:not([data-still]) { height: 180vh; height: 180svh; }

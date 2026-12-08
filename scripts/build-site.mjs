@@ -22,6 +22,7 @@ const META = {
 const H1 = 'Know what every agent was allowed to do.';
 const STAGE_LINE = 'Eight written rules answer each request in your browser.';
 const NOTCH = 'no rule names it: refused';
+const NOTCH_KEY = 'A request no rule mentions is refused.';
 const CUE = 'Run the Gate';
 const STILL_LABEL ='The gate drawn as a ring of its eight rules. Two refused requests stop at the ring in red, and the signed record stands at its centre, one line for each entry.';
 const CONSOLE_H2 = 'Run the gate, then rewrite its record';
@@ -144,16 +145,16 @@ const short = (h) => `${h.slice(0, 8)}…${h.slice(-4)}`;
 // in its place under reduced motion or without WebGL. The labels name the eight rules and the default deny around it;
 // the stylesheet places them over the poster, and ring.js moves them with the live ring.
 const POSTER = 1600;
-// Eight rule arcs carry eight labels (data-rule); the notch at twelve is not a rule, so it carries its own mark and the
-// words for what happens there. scripts/check-labels.mjs fails when the labelled marks and gate.js's rules differ.
+// Eight rule arcs carry eight labels (data-rule) and nothing else stands on the perimeter: the notch at twelve is a mark
+// in the drawing, keyed once under the subhead and named in the readout when it answers. scripts/check-labels.mjs
+// fails when the perimeter's text labels and gate.js's rules differ.
 function ringLabels() {
   const items = RULES.map((r, i) => {
     const t = TOP + (i + 0.5) * (TAU / RULES.length), c = Math.cos(t), s = Math.sin(t);
     const side = c > 0.35 ? 'start' : c < -0.35 ? 'end' : s < 0 ? 'top' : 'bottom';
     return `<li data-rule="${r.id}" data-side="${side}" data-tone="${tone(r.decision)}"><span class="rule-tag">${r.id.replace(/-/g, '-<wbr>')}</span></li>`;
   }).join('');
-  const notch = `<li class="notch" data-side="top" data-tone="deny"><span class="rule-tag notch-tag">${NOTCH}</span></li>`;
-  return `<ol class="ring-labels" aria-label="The eight written rules, and the notch where a request no rule names is refused">${items}${notch}</ol>`;
+  return `<ol class="ring-labels" aria-label="The eight written rules">${items}</ol>`;
 }
 
 function chrome(chapterLinks, label, dock = false) {
@@ -232,7 +233,7 @@ async function main() {
   mkdirSync('terms', { recursive: true });
   writeFileSync('assets/example-record.json', JSON.stringify(record, null, 2) + '\n');
 
-  const rows = record.entries.map((e) => `<tr data-seq="${e.seq}"><td>${e.seq}</td><td>${e.at.slice(11, 19)}</td><td>${esc(e.agent)}</td><td>${esc(e.action)}</td><td data-decision="${e.decision}">${LABELS[e.decision]}</td><td class="mono" title="${e.hash}">${short(e.hash)}</td><td class="mono" title="${e.sig}">${short(e.sig)}</td><td></td></tr>`).join('\n          ');
+  const rows = record.entries.map((e) => `<tr data-seq="${e.seq}"><td>${e.seq}</td><td>${e.at.slice(11, 19)}</td><td>${esc(e.agent)}</td><td>${esc(e.action)}${e.amount ? ` <span class="amt">${e.amount}</span>` : ''}</td><td data-decision="${e.decision}">${LABELS[e.decision]}</td><td class="mono" title="${e.hash}">${short(e.hash)}</td><td class="mono" title="${e.sig}">${short(e.sig)}</td><td></td></tr>`).join('\n          ');
   const reqItems = REQUESTS.map((r) => `<li><span class="static-req"><span class="gate-agent">${esc(r.agent)}</span><span class="gate-label">${esc(r.label)}</span></span></li>`).join('');
   const e1 = record.entries[0];
   const last = record.entries[record.entries.length - 1];
@@ -268,12 +269,13 @@ ${chrome(nav, 'The gate', true)}
   <div class="stage-copy">
     <h1 id="${slug(H1)}">${esc(H1)}</h1>
     <p class="stage-line">${esc(STAGE_LINE)}</p>
+    <p class="stage-key">${esc(NOTCH_KEY)}</p>
   </div>
   <picture><source media="(prefers-reduced-motion: reduce), (max-width: 767px)" srcset="/assets/ring-poster-34.webp" width="${POSTER}" height="${POSTER}"><img class="ring-poster" src="/assets/ring-poster.webp" width="${POSTER}" height="${POSTER}" alt="${esc(STILL_LABEL)}" fetchpriority="high"></picture>
   ${ringLabels()}
   <div class="stage-pin" aria-hidden="true">
     <canvas class="ring-live" aria-hidden="true"></canvas>
-    <p class="readout" aria-hidden="true"><span>Entry</span><output data-ro-seq>${last.seq}</output><output data-ro-answer data-tone="${tone(last.decision)}">${LABELS[last.decision]}</output><output data-ro-tick>${RULES.findIndex((r) => r.id === last.rule) + 1 || ''}</output><output data-ro-rule>${last.rule}</output><code data-ro-hash>${last.hash.slice(0, 16)}</code></p>
+    <p class="readout" aria-hidden="true" data-notch="${NOTCH}"><span>Entry</span><output data-ro-seq>${last.seq}</output><output data-ro-answer data-tone="${tone(last.decision)}">${LABELS[last.decision]}</output><output data-ro-tick>${RULES.findIndex((r) => r.id === last.rule) + 1 || ''}</output><output data-ro-rule${last.rule === 'default-deny' ? ' data-notch' : ''}>${last.rule === 'default-deny' ? NOTCH : last.rule}</output><code data-ro-hash>${last.hash.slice(0, 16)}</code></p>
   </div>
 </section>
 
@@ -281,7 +283,7 @@ ${chrome(nav, 'The gate', true)}
   <div class="gate-frame">
   <header class="gate-intro">
     <h2 id="${slug(CONSOLE_H2)}">${esc(CONSOLE_H2)}</h2>
-    <p class="lede">${esc(CONSOLE_LEDE)}</p>
+    <div class="gate-lede"><p class="lede">${esc(CONSOLE_LEDE)}</p><p class="gate-note">${esc(CONSOLE_TIE)}</p></div>
     <ol class="gate-steps"><li>Pick a request.</li><li>Then rewrite any past entry and check the record.</li></ol>
   </header>
   <div class="gate-grid">
@@ -293,9 +295,9 @@ ${chrome(nav, 'The gate', true)}
       <div data-gate-verdict aria-live="polite" data-decision="${verdict.decision}">
       ${staticVerdict}
       </div>
+      <p class="gate-note gate-keynote">${esc(CONSOLE_NOTE)}</p>
     </div>
     <div class="gate-instrument">
-      <p class="gate-note">${esc(CONSOLE_TIE)}</p>
       <div class="record-wrap" role="region" aria-label="The record, newest last" tabindex="0">
         <table data-gate-record>
           <thead><tr><th scope="col">#</th><th scope="col">Time</th><th scope="col">Agent</th><th scope="col">Action</th><th scope="col">Answer</th><th scope="col">Hash</th><th scope="col">Signature</th><th scope="col">Rewrite</th></tr></thead>
@@ -306,17 +308,18 @@ ${chrome(nav, 'The gate', true)}
       </div>
       <dl class="receipt" data-gate-receipt>${receiptHtml}</dl>
       <div class="gate-foot">
-        <p class="signing">Signed with <output data-gate-alg>${alg}</output></p>
-        <div class="gate-controls doors">
+        <div class="gate-verify">
           <button type="button" class="door" data-gate-check>Check the Record</button>
+          <p data-gate-status aria-live="polite"></p>
+        </div>
+        <div class="gate-controls doors">
           <button type="button" class="door" data-gate-download>Download the Record</button>
           <button type="button" class="door" data-gate-reset>Start Over</button>
+          <p class="signing">Signed with <output data-gate-alg>${alg}</output></p>
         </div>
         <a class="door static-only" href="/assets/example-record.json" download="gate-record.json">Download the Record</a>
       </div>
-      <p data-gate-status aria-live="polite"></p>
       <p class="gate-note static-only">This record was signed when the page was built. With JavaScript on, the gate runs live in your browser.</p>
-      <p class="gate-note">${esc(CONSOLE_NOTE)}</p>
     </div>
   </div>
   </div>

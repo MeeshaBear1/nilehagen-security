@@ -83,7 +83,8 @@ if (menu) {
     let grace = 0;
     const open = () => { clearTimeout(grace); if (!menu.matches(':popover-open')) menu.showPopover(); };
     const close = () => { grace = setTimeout(() => { if (menu.matches(':popover-open') && !menu.matches(':focus-within')) menu.hidePopover(); }, 200); };
-    for (const n of [pill, menu]) { n.addEventListener('pointerenter', open); n.addEventListener('pointerleave', close); }
+    // the label opens it, not the whole bar: the pill spans the page grid, so a pointer crossing it must not open the menu
+    for (const n of [toggle, menu]) { n.addEventListener('pointerenter', open); n.addEventListener('pointerleave', close); }
   }
 }
 
@@ -164,7 +165,8 @@ if (!reduce && 'IntersectionObserver' in window) {
         seen.unobserve(e.target);
         e.target._rise.forEach((a) => a.play());
       }
-    }, { rootMargin: '0px 0px -12% 0px' });
+    // a heading rises as soon as it enters, so a chapter never shows its text with its heading still held below
+    }, { rootMargin: '0px' });
     document.querySelectorAll('[data-split]').forEach((el) => {
       const lines = splitLines(el);
       el._rise = lines.map((line, i) => {

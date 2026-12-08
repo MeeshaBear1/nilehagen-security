@@ -89,6 +89,9 @@ export class Ledger {
       const prev = this.entries.length ? this.entries[this.entries.length - 1].hash : GENESIS;
       const body = { seq: this.entries.length + 1, at, agent: request.agent, action: request.action,
         resource: request.resource, decision: verdict.decision, rule: verdict.rule, prev };
+      // an entry that moves money carries its amount, signed like every other field, so a reader can rewrite it
+      const amount = request.amount ?? request.cost;
+      if (amount > 0) body.amount = amount;
       const hash = await sha256(canonical(body));
       const sig = hex(await subtle.sign(this.signer.params, this.signer.keys.privateKey, unhex(hash)));
       const entry = { ...body, hash, sig };
@@ -220,7 +223,24 @@ if (isMain && process.argv.includes('--check')) {
   if (L.restore(3)) fail('restoring an entry that was never rewritten must do nothing');
   const control = new Ledger(signer); control.entries = L.entries.map((e) => ({ ...e })); control.entries[2].decision = 'allow';
   if (!(await control.verify())) fail('the control, a rewrite with no restore, was not caught');
+  // the edit path the console offers: the answer picked from Allowed, Held or Refused, then the amount on an entry that
+  // carries one, both on the same entry; the check names that entry, and Restore puts the signed bytes back
+  const paid = L.entries.find((e) => e.amount != null);
+  if (!paid || paid.amount !== 40 || paid.action !== 'refund') fail('the refund entry must carry its signed amount');
+  if (L.entries.some((e) => e.action === 'read' && 'amount' in e)) fail('an entry with no amount must not carry one');
+  const signedPaid = JSON.stringify(paid), was = paid.decision;
+  for (const pick of ['allow', 'hold', 'deny']) {
+    L.tamper(paid.seq, 'decision', pick);
+    const b = await L.verify();
+    if (pick === was ? b : !b || b.seq !== paid.seq) fail(`an answer edited to ${pick} must ${pick === was ? 'still verify' : `break at entry ${paid.seq}`}`);
+  }
+  L.tamper(paid.seq, 'amount', 25000);
+  const byAmount = await L.verify();
+  if (!byAmount || byAmount.seq !== paid.seq) fail('an edited amount must break at its entry');
+  if (L.signedAs(paid.seq).amount !== 40 || L.signedAs(paid.seq).decision !== was) fail('the inspector must keep the signed answer and amount through both edits');
+  if (!L.restore(paid.seq) || JSON.stringify(L.entries.find((e) => e.seq === paid.seq)) !== signedPaid) fail('restore after an answer edit and an amount edit must put back the signed bytes');
+  if (await L.verify()) fail('the record must verify after the edit path is restored');
   const jwk = await L.publicKey();
   if (!jwk.x || 'd' in jwk) fail('the inspector shows the public key and never the private half');
-  console.log(`PASS ${REQUESTS.length} requests, ${RULES.length} rules + default deny, ${signer.alg}, hold resolved as entry ${answer.seq}, offline verify, re-hashed forgery caught on its signature, tamper caught at seq ${broken.seq}: ${broken.reason}; rewrite, rewrite again and restore round-trips to the signed bytes and verifies`);
+  console.log(`PASS ${REQUESTS.length} requests, ${RULES.length} rules + default deny, ${signer.alg}, hold resolved as entry ${answer.seq}, offline verify, re-hashed forgery caught on its signature, tamper caught at seq ${broken.seq}: ${broken.reason}; rewrite, rewrite again and restore round-trips to the signed bytes and verifies; the edit path (the answer set to each of three, then the amount) breaks at entry ${paid.seq} and restores`);
 }

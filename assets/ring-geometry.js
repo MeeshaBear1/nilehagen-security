@@ -30,9 +30,8 @@ export function dashes(hash, y) {
   return out;
 }
 
-// A request's trail: TRAIL dots behind its head, STEP apart in s, the head RAD units across.
-export const TRAIL = 22, STEP = 0.022, RAD = 1.3;
-export const dot = (j) => Math.max(0.5, RAD - j * 0.035);
+// A request's trail: TRAIL beads behind its head, STEP apart in s, close enough to overlap into one stroke of light.
+export const TRAIL = 150, STEP = 0.003;
 
 // A request on its way in: s from 0 to 1 runs round the outside of the rail, inside the ring of names, and settles into
 // its rule, so a light never crosses a label; 1 to 2 passes into its row.
@@ -45,16 +44,18 @@ export function spiral(ang, row, s) {
   return [rad * Math.cos(t) * (1 - w), rad * Math.sin(t) * (1 - w) + row * w];
 }
 
-// The barrel: one ring per signed entry, newest at the bezel. An allowed entry is a flush knurled band, a held one a
-// band sunk below the body in the hold tone, and a refusal, or an entry the reader rewrote, a proud collar carrying an
-// accent inlay. ring.js builds the live barrel from these two functions and scripts/check-ring.mjs checks them against
-// a signed record, so the barrel cannot show an accent the record does not hold.
+// The barrel: the record laid along a lens barrel, newest at the bezel. Its zones are those of a lens: one wide knurled
+// grip, a recessed scale channel, and a rear mount. Each signed entry owns a slot along the grip. A refusal, or an entry
+// the reader rewrote and the check broke at, is a proud collar standing in its slot with an accent inlay; allowed and
+// held work leave the knurl whole. Every entry, whatever its answer, has one paint-filled mark in the scale channel in
+// its answer's tone. ring.js draws the barrel from these functions and scripts/check-ring.mjs checks them against a
+// signed record, so the barrel cannot show an accent the record does not hold.
 export const MAT = { BODY: 0, CHAMFER: 1, KNURL: 2, INLAY: 3, WALL: 4, HOLD: 5, COLLAR: 6 };
-export const BARREL = { R: 94, core: 80, len: 210 };
+export const BARREL = { R: 94, core: 80, grip: 118 };
 export const bandOf = (e) => (e.broken || tone(e.decision) === 'deny' ? 'deny' : tone(e.decision) === 'hold' ? 'hold' : 'allow');
 const WEIGHT = { allow: 1.35, hold: 1, deny: 0.95 };
 
-export function barrelPlan(entries, len = BARREL.len) {
+export function barrelPlan(entries, len = BARREL.grip) {
   const kinds = entries.map(bandOf);
   const unit = len / Math.max(1, kinds.reduce((s, k) => s + WEIGHT[k], 0));
   const bands = [];
@@ -64,23 +65,21 @@ export function barrelPlan(entries, len = BARREL.len) {
     bands.push({ seq: entries[i].seq, kind: kinds[i], z, w });
     z -= w;
   }
-  return { unit, bands, length: -z };
+  // the collars: refusals only, each a narrow ring centred in its own slot, so the grip still reads as one band
+  const collars = bands.filter((b) => b.kind === 'deny').map((b) => ({ ...b, cw: Math.min(b.w * 0.9, 4) }));
+  // the scale: one mark per entry, oldest first, in its answer's tone
+  const marks = entries.map((e, i) => ({ seq: e.seq, kind: kinds[i] }));
+  return { unit, bands, collars, marks, length: -z };
 }
 
-// One band as a profile of [radius, z, material, ambient occlusion] points from z 0 back to -w. Each band stands on
-// its own walls, which run down into the core, so bands can part and collars lift without opening a hole at the foot.
-export function bandProfile(kind, w, R = BARREL.R) {
-  const { BODY, CHAMFER, KNURL, INLAY, HOLD, COLLAR } = MAT;
-  const D = BARREL.core - 3, g = Math.min(0.45, w * 0.07), c = Math.min(1.1, w * 0.15);
-  if (kind === 'deny') return [
-    [D, -g, BODY, 0.3], [R + 1.4, -g, CHAMFER, 0.55], [R + 3, -g - c, COLLAR, 1], [R + 3, -w * 0.36, INLAY, 1],
-    [R + 3, -w * 0.64, COLLAR, 1], [R + 3, -w + g + c, CHAMFER, 1], [R + 1.4, -w + g, BODY, 0.55], [D, -w + g, BODY, 0.3],
-  ];
-  if (kind === 'hold') return [
-    [D, -g, BODY, 0.3], [R - 3.2, -g, HOLD, 0.5], [R - 3.2, -w / 2, HOLD, 0.85], [R - 3.2, -w + g, BODY, 0.5], [D, -w + g, BODY, 0.3],
-  ];
+// A collar as a profile of [radius, z, material, ambient occlusion] points from z 0 back to -w. It stands on its own
+// walls, which run down into the grip, so it can lift as the barrel turns without opening a hole at its foot.
+export function collarProfile(w, R = BARREL.R) {
+  const { BODY, CHAMFER, INLAY, COLLAR } = MAT;
+  const D = R - 8, c = Math.min(0.8, w * 0.15);
   return [
-    [D, -g, BODY, 0.3], [R - 1.3, -g, CHAMFER, 0.55], [R, -g - c, KNURL, 0.9], [R, -w + g + c, CHAMFER, 0.9], [R - 1.3, -w + g, BODY, 0.55], [D, -w + g, BODY, 0.3],
+    [D, 0, BODY, 0.3], [R + 0.9, 0, CHAMFER, 0.55], [R + 2, -c, COLLAR, 1], [R + 2, -w * 0.3, INLAY, 1],
+    [R + 2, -w * 0.7, COLLAR, 1], [R + 2, -w + c, CHAMFER, 1], [R + 0.9, -w, BODY, 0.55], [D, -w, BODY, 0.3],
   ];
 }
 
